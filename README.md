@@ -39,12 +39,12 @@ The optical components can be plotted and exported to a .pgm file for the fabric
 
 ## Installation
 
-The package can be installed using `pip` (use Python 3.11)
+The package can be installed using `pip` (Python 3.9+)
 
 ```bash
 python3 -m venv .venvs/femto
-source .venvs/minimal/bin/activate
-pip install git+ssh://git@github.com/ricalbr/femto2.git
+source .venvs/femto/bin/activate
+pip install git+https://github.com/ricalbr/femto.git
 ```
 
 <p align="right">(<a href="#top">back to top</a>)</p>
@@ -136,7 +136,7 @@ Other example files can be found [here](https://github.com/ricalbr/femto/tree/ma
 <p align="right">(<a href="#top">back to top</a>)</p>
 
 ## Documentation
-The complete documentation can be found [here](https://femto.readthedocs.io/en/latest/).
+The complete documentation can be found [here](https://femto2.readthedocs.io/en/latest/).
 
 <p align="right">(<a href="#top">back to top</a>)</p>
 
