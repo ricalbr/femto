@@ -7,10 +7,10 @@ import itertools
 import math
 import pathlib
 import re
+from collections.abc import Generator
 from types import TracebackType
 from typing import Any
 from typing import Callable
-from typing import Generator
 from typing import NamedTuple
 from typing import TypeVar
 

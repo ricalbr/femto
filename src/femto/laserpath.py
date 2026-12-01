@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import copy
 import pathlib
+from collections.abc import Sequence
 from typing import Any
-from typing import Sequence
 
 import attrs
 import dill

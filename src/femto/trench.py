@@ -3,10 +3,10 @@ from __future__ import annotations
 import copy
 import math
 import pathlib
+from collections.abc import Generator
+from collections.abc import Iterator
 from functools import cached_property
 from typing import Any
-from typing import Generator
-from typing import Iterator
 
 import attrs
 import dill

@@ -1,9 +1,7 @@
 furo
-git+https://github.com/ricalbr/femto
 matplotlib
 numpy
 numpydoc
 scipy
 shapely
 sphinx>=6.0
-sphinx-rtd-theme

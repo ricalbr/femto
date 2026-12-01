@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import Any
-from typing import Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -11,7 +10,7 @@ from scipy.interpolate import BPoly
 
 # Define array types
 nparray = npt.NDArray[np.float64]
-ptarray = Tuple[nparray, nparray, nparray]
+ptarray = tuple[nparray, nparray, nparray]
 
 
 def euler(radius: float, theta: float, dz: float, num_points: int, **kwargs: Any | None) -> ptarray:
