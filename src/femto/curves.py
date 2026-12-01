@@ -72,6 +72,32 @@ def spline(
     z_derivatives: tuple[tuple[float, float], tuple[float, float]] = ((0.0, 0.0), (0.0, 0.0)),
     **kwargs: Any | None,
 ) -> ptarray:
+    """Spline curve.
+
+    Returns a spline curve with the specified derivatives at the endpoints.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+    y_derivatives: tuple, optional
+        Derivatives at the start and end points for the y-coordinate.
+        Format: ((y'(0), y''(0)), (y'(dx), y''(dx))).
+    z_derivatives: tuple, optional
+        Derivatives at the start and end points for the z-coordinate.
+        Format: ((z'(0), z''(0)), (z'(dx), z''(dx))).
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the spline curve.
+    """
     x = np.linspace(0, dx, num_points)
     y = BPoly.from_derivatives([0, dx], [[0, *y_derivatives[0]], [dy, *y_derivatives[-1]]])(x)
     z = BPoly.from_derivatives([0, dx], [[0, *z_derivatives[0]], [dz, *z_derivatives[-1]]])(x)
@@ -79,6 +105,28 @@ def spline(
 
 
 def spline_bridge(dx: float, dy: float, dz: float, num_points: int, **kwargs: Any | None) -> ptarray:
+    """Spline bridge curve.
+
+    Returns a symmetric bridge curve composed of two spline segments.
+    The first segment goes from (0, 0, 0) to (dx/2, dy/2, dz) with matching
+    derivatives at the junction. The second segment goes to (dx, dy, 0).
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the bridge [mm].
+    dy: float
+        y-displacement of the bridge [mm].
+    dz: float
+        z-displacement (height) of the bridge [mm].
+    num_points: int
+        Number of points in the curve.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the bridge curve.
+    """
     xi, yi, zi = spline(
         dx=dx / 2,
         dy=dy / 2,

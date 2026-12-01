@@ -175,7 +175,7 @@ class Trench:
         float
             Maximum `x` value of the block border.
         """
-        logger.debug('Return maximun x-value for trench block.')
+        logger.debug('Return maximum x-value for trench block.')
         return float(self.block.bounds[2])
 
     @property
@@ -187,12 +187,12 @@ class Trench:
         float
             Maximum `y` value of the block border.
         """
-        logger.debug('Return maximun y-value for trench block.')
+        logger.debug('Return maximum y-value for trench block.')
         return float(self.block.bounds[3])
 
     @property
     def center(self) -> tuple[float, float]:
-        """Baricenter of the trench block.
+        """Barycenter of the trench block.
 
         Returns
         -------
@@ -329,8 +329,8 @@ class Trench:
         """Toolpath generator.
 
         The function takes a polygon and computes the filling toolpath.
-        Such path is obtained with two strategy:
-        -   First, the outer border is added to the ``polygon_list``. The functions pops polygon objects from this list,
+        Such path is obtained with two strategies:
+        -   First, the outer border is added to the ``polygon_list``. The function pops polygon objects from this list,
             buffers it, and yields the exterior coordinates of the buffered polygon.
             Before yielding, the new polygon is added to the list as the buffered inset will be computed in the next
             iteration. If the buffering operation returns polygons composed of different non-touching parts (`i.e.`
@@ -350,7 +350,7 @@ class Trench:
         See Also
         --------
         geometry.Polygon : shapely polygon object.
-        geometry.Multipolygon : collections of shapely polygon objects.
+        geometry.MultiPolygon : collections of shapely polygon objects.
         """
 
         self._wall_length = self.block.length
@@ -387,8 +387,8 @@ class Trench:
         Returns
         -------
         list(geometry.Polygon)
-            List of buffered polygons. If the buffered polygon is still a ``Polyon`` object the list contains just a
-            single polygon. If the buffered polygon is ``MultiPolygon``, the list contais all the single ``Polygon``
+            List of buffered polygons. If the buffered polygon is still a ``Polygon`` object the list contains just a
+            single polygon. If the buffered polygon is ``MultiPolygon``, the list contains all the single ``Polygon``
             objects that compose the multipolygon. Finally, if the buffered polygon cannot be computed the list
             contains just the empty polygon ``Polygon()``.
 
@@ -407,8 +407,8 @@ class Trench:
         --------
         geometry.Polygon.buffer : buffer operations on ``Polygon`` objects.
         geometry.Polygon : shapely polygon object.
-        geometry.Multipolygon : collections of shapely polygon objects.
-        """
+        geometry.MultiPolygon : collections of shapely polygon objects.
+        “””
 
         if not shape.is_valid:
             return [geometry.Polygon()]
@@ -621,10 +621,10 @@ class TrenchColumn:
         Returns
         -------
         float
-            Adjustted bridge size considering the size of the laser focus [mm].
+            Adjusted bridge size considering the size of the laser focus [mm].
         """
         adj_b = self.bridge / 2 + self.beam_waist + self.round_corner
-        logger.debug(f'The beidge size adjusted for the beam size is {adj_b} mm.')
+        logger.debug(f'The bridge size adjusted for the beam size is {adj_b} mm.')
         return adj_b
 
     @property
@@ -634,7 +634,7 @@ class TrenchColumn:
         Returns
         -------
         float
-            Adjustted pillar size considering the size of the laser focus [mm].
+            Adjusted pillar size considering the size of the laser focus [mm].
         """
         adj_p = self.pillar_width / 2 + self.beam_waist
         logger.debug(f'The adjusted pillar size is {adj_p} mm.')
@@ -797,18 +797,18 @@ class TrenchColumn:
         """Dig trenches from waveguide input.
 
         The function uses a list of ``Waveguide`` objects as a mold to define the trench shapes. It populates
-        `self.trech_list` with ``Trench`` objects.
-        If some of the generated trenches are not needed they can be removed from the list is a ``remove`` list of
-        indeces is given as input. Trenches are numbered such that the one with lowest `y` coordinate has index 0,
+        ``self._trench_list`` with ``Trench`` objects.
+        If some of the generated trenches are not needed they can be removed from the list if a ``remove`` list of
+        indices is given as input. Trenches are numbered such that the one with lowest `y` coordinate has index 0,
         the one with second-lowest `y` coordinate has index 1 and so on. If ``remove`` is empty or ``None`` all the
-        generated trenches are added to the `self.trench_list`.
+        generated trenches are added to the ``self._trench_list``.
 
         Parameters
         ----------
-        waveguides : list(Waveguide)
+        waveguides : list[Waveguide]
             List of ``Waveguide`` objects that will be used as a mold to define trench shapes.
         remove : list[int], optional
-            List of indides of trench to be removed from the ``TrenchColumn``.
+            List of indices of trench to be removed from the ``TrenchColumn``.
 
         Returns
         -------
@@ -834,19 +834,19 @@ class TrenchColumn:
     ) -> None:
         """Dig trenches from array-like input.
 
-        The function uses a list of `array-like` objects as a mold to define the trench shapes. It populates
-        `self.trech_list` with ``Trench`` objects.
-        If some of the generated trenches are not needed they can be removed from the list is a ``remove`` list of
-        indeces is given as input. Trenches are numbered such that the one with lowest `y` coordinate has index 0,
+        The function uses a list of array-like objects as a mold to define the trench shapes. It populates
+        ``self._trench_list`` with ``Trench`` objects.
+        If some of the generated trenches are not needed they can be removed from the list if a ``remove`` list of
+        indices is given as input. Trenches are numbered such that the one with lowest `y` coordinate has index 0,
         the one with second-lowest `y` coordinate has index 1 and so on. If ``remove`` is empty or ``None`` all the
-        generated trenches are added to the `self.trench_list`.
+        generated trenches are added to the ``self._trench_list``.
 
         Parameters
         ----------
-        waveguides : list(numpy.ndarray)
+        waveguides : list[numpy.ndarray]
             List of ``numpy.ndarray`` objects that will be used as a mold to define trench shapes.
         remove : list[int], optional
-            List of indides of trench to be removed from the ``TrenchColumn``.
+            List of indices of trench to be removed from the ``TrenchColumn``.
 
         Returns
         -------
@@ -876,15 +876,15 @@ class TrenchColumn:
         ``MultiPolygon`` made of all the trench blocks.
 
         All the blocks are then treated individually. Each block is buffered to obtain an outset polygon with
-        rounded corners a ``Trench`` object is created with the new polygon box and appended to the ``trench_list``,
-        if their index is not present in the ``remove`` list.
+        rounded corners; a ``Trench`` object is created with the new polygon box and appended to the
+        ``_trench_list``, if their index is not present in the ``remove`` list.
 
         Parameters
         ----------
-        coords_list : list(list(tuple(float, float)))
-            List of ``numpy.ndarray`` objects that will be used as a mold to define trench shapes.
+        coords_list : list[list[tuple[float, float]]]
+            List of paths as coordinate tuples used as a mold to define trench shapes.
         remove : list[int], optional
-            List of indides of trench to be removed from the ``TrenchColumn``.
+            List of indices of trench to be removed from the ``TrenchColumn``.
 
         Returns
         -------

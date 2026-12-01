@@ -35,13 +35,26 @@ class Laser(NamedTuple):
 
     The class contains all the info (``name``, ``lab``) and configuration (``axis``, ``pin``, ``mode``) of the given
     laser for G-Code files.
+
+    Attributes
+    ----------
+    name : str
+        Name of the laser source.
+    lab : str
+        Name of the fabrication line.
+    axis : str
+        Axis of the PSO card.
+    pin : int | None
+        Pin of the PSO card.
+    mode : int | None
+        Mode of the PSO card.
     """
 
     name: str  #: name of the laser source
     lab: str  #: name of the fabrication line
     axis: str  #: Axis of the PSO card
     pin: int | None  #: Pin of the PSO card
-    mode: int | None  #: Mode od the PSO card
+    mode: int | None  #: Mode of the PSO card
 
 
 class instr_deque(collections.deque):
@@ -58,7 +71,7 @@ class instr_deque(collections.deque):
 class PGMCompiler:
     """Class representing a PGMCompiler.
 
-    The class contains all the parameters and all the method for translating a series of 3D points to G-Code files.
+    The class contains all the parameters and all the methods for translating a series of 3D points to G-Code files.
     """
 
     filename: str  #: Filename of the .pgm file.
@@ -334,7 +347,7 @@ class PGMCompiler:
 
         It reads the header file for the laser cutter and adds it to the instructions list.
         The user can specify the fabrication line to work in ``ANT``, ``CARBIDE``, ``PHAROS`` or ``UWE`` laser when
-        the G-Code Compiler obj is instantiated.
+        the G-Code Compiler object is instantiated.
 
         Returns
         -------
@@ -389,7 +402,7 @@ class PGMCompiler:
 
         Parameters
         ----------
-        mode: str, optional
+        mode : str, optional
             Operation mode of the movements commands. It can be ABSOLUTE (G90) or INCREMENTAL (G91). The default
             value is ABSOLUTE.
 
@@ -422,7 +435,7 @@ class PGMCompiler:
 
         Returns
         -------
-        None.
+        None
         """
 
         if comstring:
@@ -593,9 +606,9 @@ class PGMCompiler:
 
     @contextlib.contextmanager
     def for_loop(self, var: str, num: int) -> Generator[PGMCompiler]:
-        """Foor loop instruction.
+        """For loop instruction.
 
-        Context manager that manages a ``FOR`` loops in a G-Code file.
+        Context manager that manages a ``FOR`` loop in a G-Code file.
 
         Parameters
         ----------
@@ -849,7 +862,7 @@ class PGMCompiler:
         logger.debug(f'Call buffered file {file}.')
 
     def farcall_list(self, filenames: list[str], task_id: list[int] | int = 2) -> None:
-        """Chiamatutto.
+        """Call all.
 
         Load and execute sequentially a list of G-Code scripts.
 
@@ -863,7 +876,7 @@ class PGMCompiler:
 
         Returns
         -------
-        None.
+        None
         """
         task_id = list(filter(None, listcast(task_id)))  # Remove None from task_id
 
@@ -885,7 +898,7 @@ class PGMCompiler:
     def write(self, points: nparray) -> None:
         """Write to .pgm file.
 
-        The function convert the quintuple (X,Y,Z,F,S) to G-Code instructions. The (X,Y,Z) coordinates are
+        The function converts the quintuple (X,Y,Z,F,S) to G-Code instructions. The (X,Y,Z) coordinates are
         transformed using the transformation matrix that takes into account the rotation of a given rotation_angle
         and the homothety to compensate the (effective) refractive index different from 1. Moreover, if the warp_flag
         is True the points are compensated along the z-direction.
@@ -900,7 +913,7 @@ class PGMCompiler:
 
         Returns
         -------
-        None.
+        None
         """
 
         logger.debug('Start writing points to file...')
@@ -989,7 +1002,7 @@ class PGMCompiler:
     ) -> tuple[nparray, nparray, nparray]:
         """Transform points.
 
-        The function takes in a set of points and apply a set of geometrical transformation (flip, translation,
+        The function takes in a set of points and applies a set of geometrical transformations (flip, translation,
         rotation and warp compensation).
 
         Parameters
@@ -1003,7 +1016,7 @@ class PGMCompiler:
 
         Returns
         -------
-        tuple(numpy.ndarray, numpy.ndarray, numpy.ndarray)
+        tuple[nparray, nparray, nparray]
             Transformed `x`, `y` and `z` arrays.
         """
 
@@ -1049,7 +1062,7 @@ class PGMCompiler:
 
         Returns
         -------
-        tuple(numpy.ndarray, numpy.ndarray, numpy.ndarray)
+        tuple[nparray, nparray]
             Flipped `x` and `y` arrays.
         """
 
@@ -1328,7 +1341,7 @@ class PGMCompiler:
         return path
 
     def _enter_axis_rotation(self, angle: float | None = None) -> None:
-        """Enter axis rotiation.
+        """Enter axis rotation.
 
         Add G-Code instructions to initialize part rotation (G84 command).
 
@@ -1339,7 +1352,7 @@ class PGMCompiler:
 
         Returns
         -------
-        None.
+        None
         """
 
         if angle is None and self.aerotech_angle == 0.0:
@@ -1356,13 +1369,13 @@ class PGMCompiler:
         logger.debug(f'Activate axis rotation with angle = {angle}.')
 
     def _exit_axis_rotation(self) -> None:
-        """Exit axis rotiation.
+        """Exit axis rotation.
 
         Add G-Code instructions to deactivate part rotation (G84 command).
 
         Returns
         -------
-        None.
+        None
         """
         if not self._active_axis_rotation:
             return

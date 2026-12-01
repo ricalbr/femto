@@ -303,6 +303,7 @@ class Marker(LaserPath):
 
     def box(self, lower_left_corner: list[float] | nparray, width: float = 1.0, height: float = 0.06) -> None:
         """Box.
+
         The function creates a rectangular ablation pattern. It takes in the lower left corner of the rectangle,
         the width and height of the rectangle as input and generates a list of points representing the vertices of
         the rectangle. The `ablation` method is then called with this list of points to create the ablation
@@ -310,11 +311,11 @@ class Marker(LaserPath):
 
         Parameters
         ----------
-        lower_left_corner: list[float]
+        lower_left_corner : list[float]
             List of points representing the lower left corner of the rectangle.
-        width: float
+        width : float
             Width of the rectangle [mm]. The default value is 1.0 mm.
-        height: float
+        height : float
             Height of the rectangle [mm]. The default value is 0.060 mm.
 
         Returns

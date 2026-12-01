@@ -51,10 +51,10 @@ writers = {
 class Cell:
     """Cell object.
 
-    Class representing a Cell objects, a container for femto objects within a Device object.
+    Class representing a Cell object, a container for femto objects within a Device object.
     """
 
-    name: str = 'base'  #: Name of the Cell objects. The default value is ``base``.
+    name: str = 'base'  #: Name of the Cell object. The default value is ``base``.
     description: str | None = None  #: Description of the content of the Cell.
 
     _objs: dict[type[femto_objects], list[femto_objects]] = attrs.field(
@@ -139,10 +139,10 @@ class Cell:
             self.parse_objects(objs)
         else:
             logger.error(
-                'Given objects of the wrong type. Cell objects just accept laserpath- or trench-derived objects.'
+                'Given objects of the wrong type. Cell objects just accept LaserPath- or Trench-derived objects.'
             )
             raise ValueError(
-                'Given objects of the wrong type. Cell objects just accept laserpath- or trench-derived objects.'
+                'Given objects of the wrong type. Cell objects just accept LaserPath- or Trench-derived objects.'
             )
 
 
@@ -253,8 +253,8 @@ class Device:
         ValueError for cells with the same name.
         """
         if cell.name.lower() in self.cells_collection:
-            logger.error(f'Cell ID "{cell.name}" already present in layer  dict, give another value.')
-            raise KeyError(f'Cell ID "{cell.name}" already present in layer  dict, give another value.')
+            logger.error(f'Cell ID "{cell.name}" already present in layer dict, give another value.')
+            raise KeyError(f'Cell ID "{cell.name}" already present in layer dict, give another value.')
         self.cells_collection[cell.name] = cell
 
     def remove_cell(self, cell: Cell) -> None:
@@ -273,8 +273,8 @@ class Device:
         None.
         """
         if cell.name.lower() not in self.cells_collection:
-            logger.error(f'Cell ID "{cell.name}" not present in layer  dict, give another value.')
-            raise KeyError(f'Cell ID "{cell.name}" not present in layer  dict, give another value.')
+            logger.error(f'Cell ID "{cell.name}" not present in layer dict, give another value.')
+            raise KeyError(f'Cell ID "{cell.name}" not present in layer dict, give another value.')
         del self.cells_collection[cell.name]
 
     def add_to_cell(self, key: str, obj: femto_objects | list[femto_objects]) -> None:
@@ -427,7 +427,7 @@ class Device:
                     # objects are only stored in BASE Cell, they are exported with self.filename.
                     wr.pgm(filename=None, verbose=verbose)
                 else:
-                    # othterwise save the objects stored in Cell with the Cell's name.
+                    # otherwise save the objects stored in Cell with the Cell's name.
                     wr.pgm(filename=cell.name.upper(), verbose=verbose)
                 self.fabrication_time += wr.fab_time
 
@@ -511,7 +511,7 @@ class Device:
             Pass a dictionary of parameters to the load_objects function.
         level: int, optional
             Depth level of the directory/file tree for loading files. The default value is 1. ``level=0`` does not
-            return anythin, ``level=-1`` traverse all of the subdirectories inside the ``folder``.
+            return anything, ``level=-1`` traverse all of the subdirectories inside the ``folder``.
         verbose: bool, optional
             Flag for printing the progress of the loading process. The default values is False.
 
