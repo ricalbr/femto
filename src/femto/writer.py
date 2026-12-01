@@ -2202,7 +2202,7 @@ class MarkerWriter(Writer):
             yo = split_mask(y, s.astype(bool))
             zo = split_mask(z, s.astype(bool))
 
-            first = first_legend(fig, 'wg')
+            first = first_legend(fig, 'mk')
             for x, y, z in zip(xo, yo, zo):
                 fig.add_trace(
                     go.Scatter3d(
