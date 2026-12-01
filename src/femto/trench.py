@@ -408,7 +408,7 @@ class Trench:
         geometry.Polygon.buffer : buffer operations on ``Polygon`` objects.
         geometry.Polygon : shapely polygon object.
         geometry.MultiPolygon : collections of shapely polygon objects.
-        “””
+        """
 
         if not shape.is_valid:
             return [geometry.Polygon()]
@@ -533,12 +533,12 @@ class TrenchColumn:
     def from_dict(cls: type[TrenchColumn], param: dict[str, Any], **kwargs: Any | None) -> TrenchColumn:
         """Create an instance of the class from a dictionary.
 
-        It takes a class and a dictionary, and returns an instance of the class with the dictionary's keys as the
-        instance's attributes.
+        It takes a class and a dictionary, and returns an instance of the class with the dictionary keys as the
+        instance attributes.
 
         Parameters
         ----------
-        param: dict()
+        param: dict
             Dictionary mapping values to class attributes.
         kwargs: optional
             Series of keyword arguments that will be used to update the param file before the instantiation of the
@@ -546,7 +546,8 @@ class TrenchColumn:
 
         Returns
         -------
-        Instance of class.
+        TrenchColumn
+            Instance of class.
         """
         # Update parameters with kwargs
         p = copy.deepcopy(param)
@@ -696,12 +697,12 @@ class TrenchColumn:
         The rectangular box is centered in ``x_c`` along the `x` axis, while the `y`-borders are ``y_min`` and
         ``y_max``. ::
 
-            ┌─────┐  ► y_max
-            │     │
-            │     │
-            │     │
-            └─────┘  ► y_min
-               ▲
+            +-----+  --> y_max
+            |     |
+            |     |
+            |     |
+            +-----+  --> y_min
+               ^
                x_c
 
         Returns
