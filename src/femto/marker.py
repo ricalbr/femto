@@ -356,9 +356,18 @@ class Marker(LaserPath):
         line_spacing: float = 1.5,
         true_bbox_alignment: bool = False,
     ) -> None:
+        # Extract x, y from origin (support both 2D and 3D origins)
+        origin_arr = np.asarray(origin, dtype=np.float64)
+        if origin_arr.shape == (3,):
+            origin_2d = origin_arr[:2]
+        elif origin_arr.shape == (2,):
+            origin_2d = origin_arr
+        else:
+            raise ValueError(f'Origin must have 2 or 3 elements, got {origin_arr.shape}')
+
         txt = Text(
             text=text,
-            origin=origin,
+            origin=origin_2d,
             height=height,
             angle=angle,
             alignment_position=alignment_position,
