@@ -1,10 +1,7 @@
 name: CodeCov
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
+  push
 
 jobs:
   codecov:
