@@ -389,7 +389,7 @@ class Device:
 
         if opt is None:
             opt = dict()
-        default_opt = {'width': 1980, 'height': 1080, 'scale': 2, 'engine': 'kaleido'}
+        default_opt = {'width': 1980, 'height': 1080, 'scale': 2}
         opt = {**default_opt, **opt}
 
         if self.fig is None:
