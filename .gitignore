@@ -127,9 +127,9 @@ fit_stress_test.py
 *.pkl
 
 # Documentation
-docs/*
-*.pdf
-*.html
+docs/_build/
+docs/*.pdf
+docs/*.html
 
 # Excel files
 *.xlsx
