@@ -3,8 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from femto.text import Alignment
-from femto.text import Text
 from femto.text import polygon_order
+from femto.text import Text
 from shapely.geometry import Polygon
 
 
@@ -193,6 +193,7 @@ class TestText:
         result = txt.get_shapely_object()
         assert not result.is_empty
         from shapely.geometry import MultiPolygon
+
         assert isinstance(result, MultiPolygon)
 
     def test_get_shapely_object_multipolygon(self, text_params):
@@ -200,6 +201,7 @@ class TestText:
         txt = Text(**text_params)
         result = txt.get_shapely_object()
         from shapely.geometry import MultiPolygon
+
         assert isinstance(result, MultiPolygon)
 
     def test_letters_populated(self, text_params):
