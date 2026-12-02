@@ -18,19 +18,16 @@
 [![Latest version](https://img.shields.io/static/v1?label=version&message=2.0.0&color=yellowgreen)](https://github.com/ricalbr/femto/releases/latest)
 [![Python 3.11 +](https://img.shields.io/static/v1?label=python&message=3.11%20%2B&color=blueviolet)](https://www.python.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-
-[![Codecov](https://codecov.io/gh/ricalbr/femto2/branch/main/graph/badge.svg?token=1E69VOP4ED)](https://codecov.io/gh/ricalbr/femto2)
+[![Codecov](https://codecov.io/gh/ricalbr/femto/branch/main/graph/badge.svg?token=1E69VOP4ED)](https://codecov.io/gh/ricalbr/femto)
 [![Tests](https://github.com/ricalbr/femto/actions/workflows/tests.yml/badge.svg)](https://github.com/ricalbr/femto/actions/workflows/tests.yml)
 [![Documentation Status](https://readthedocs.org/projects/femto/badge/?version=latest)](https://femto.readthedocs.io/en/latest/?badge=latest)
-[![pre-commit.ci status](https://results.pre-commit.ci/badge/github/ricalbr/femto2/main.svg)](https://results.pre-commit.ci/latest/github/ricalbr/femto2/main)
+[![pre-commit.ci status](https://results.pre-commit.ci/badge/github/ricalbr/femto/main.svg)](https://results.pre-commit.ci/latest/github/ricalbr/femto/main)
 
 </div>
 
-`femto` is an open-source package for the design of integrated optical circuits fabricated with femtosecond laser writing.
-The library consists of a growing list of parts and modules, which can be composed to construct complex optical components and large circuits.
-The optical components can be plotted and exported to a `.pgm` file for the fabrication of the circuit on Aerotech A3200 stages.
+`femto` is an open-source package for the design of integrated optical circuits fabricated with femtosecond laser writing. The library consists of a growing list of parts and modules, which can be composed to construct complex optical components and large circuits. The optical components can be plotted and exported to a `.pgm` file for the fabrication of the circuit on Aerotech A3200 stages.
 
-## <img src="https://mir-s3-cdn-cf.behance.net/project_modules/disp/511fdf30195555.560572b7c51e9.gif" alt="femto logo" width="32"> Table of Contents
+## Table of Contents
 
 - [Installation](#installation)
 - [Quick Start](#quick-start)
@@ -140,7 +137,6 @@ with PGMCompiler(**PARAM_GC) as G:
     G.go_origin()
 ```
 
-
 ## Examples
 
 The `examples/` directory contains complete working examples:
@@ -150,6 +146,7 @@ The `examples/` directory contains complete working examples:
 | `base_example.py` | Basic MZI array with straight waveguides |
 | `mzi_plain.py` | MZI interferometers with multiscan waveguides |
 | `mzi_trench.py` | Complete circuit with waveguides, markers, and isolation trenches |
+| `advanced_example.py` | Nasu waveguides, custom splines, 3D bridges, markers |
 
 Run an example:
 ```bash
