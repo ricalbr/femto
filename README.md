@@ -21,12 +21,12 @@
 
 [![Codecov](https://codecov.io/gh/ricalbr/femto2/branch/main/graph/badge.svg?token=1E69VOP4ED)](https://codecov.io/gh/ricalbr/femto2)
 [![Tests](https://github.com/ricalbr/femto/actions/workflows/tests.yml/badge.svg)](https://github.com/ricalbr/femto/actions/workflows/tests.yml)
-[![Documentation Status](https://readthedocs.org/projects/femto2/badge/?version=latest)](https://femto2.readthedocs.io/en/latest/?badge=latest)
+[![Documentation Status](https://readthedocs.org/projects/femto/badge/?version=latest)](https://femto.readthedocs.io/en/latest/?badge=latest)
 [![pre-commit.ci status](https://results.pre-commit.ci/badge/github/ricalbr/femto2/main.svg)](https://results.pre-commit.ci/latest/github/ricalbr/femto2/main)
 
 </div>
 
-`femto` is an open-source package for the design of integrated optical circuits written with femtosecond laser.
+`femto` is an open-source package for the design of integrated optical circuits fabricated with femtosecond laser writing.
 The library consists of a growing list of parts and modules, which can be composed to construct complex optical components and large circuits.
 The optical components can be plotted and exported to a `.pgm` file for the fabrication of the circuit on Aerotech A3200 stages.
 
@@ -55,7 +55,7 @@ pip install git+https://github.com/ricalbr/femto.git
 
 Here is a brief example on how to use the library.
 
-### 1. Import Required Modules
+#### Import Required Modules
 
 ```python
 from femto.curves import sin
@@ -64,7 +64,7 @@ from femto.pgmcompiler import PGMCompiler
 from femto.waveguide import Waveguide
 ```
 
-### 2. Define Waveguide Parameters
+#### Define Waveguide Parameters
 
 ```python
 PARAM_WG = dict(
@@ -79,7 +79,7 @@ PARAM_WG = dict(
 )
 ```
 
-### 3. Create Waveguides
+#### Create Waveguides
 
 ```python
 wgs = []
@@ -102,7 +102,7 @@ for i in range(6):
     wgs.append(wg)
 ```
 
-### 4. Define Fabrication Parameters
+#### Define Fabrication Parameters
 
 ```python
 PARAM_GC = dict(
@@ -113,7 +113,7 @@ PARAM_GC = dict(
 )
 ```
 
-### 5. Create Device and Add Waveguides
+#### Create Device and Add Waveguides
 
 ```python
 # Create circuit device
@@ -126,7 +126,7 @@ circuit.add(wgs)
 circuit.plot2d()
 ```
 
-### 6. Generate G-Code
+#### Generate G-Code
 
 ```python
 # Export G-Code file
@@ -140,34 +140,6 @@ with PGMCompiler(**PARAM_GC) as G:
     G.go_origin()
 ```
 
-## Key Features
-
-### Waveguides
-- **Multi-scan Waveguides**: Standard waveguides with multiple scans for increased cross-section
-- **Nasu Waveguides**: Special waveguides with adjacent scans for mode-size conversion
-- **Bend profiles**: Sinusoidal, circular, Euler, spline, tanh, erf, arctan, and custom curves
-- **Components**: Directional couplers, Mach-Zehnder interferometers, S-bends, double bends, 3D bridges
-
-### Trenches
-- **Isolation trenches**: Automatic generation from waveguide layouts
-- **Trench columns**: Arrays of trenches with configurable pillars and bridge structures
-- **Toolpath generation**: Spiral + zig-zag filling patterns for efficient fabrication
-
-### Markers
-- **Alignment markers**: Crosses, rulers, meanders, boxes
-- **Text ablation**: Stencil font text for sample identification
-- **Custom ablation**: Arbitrary polygonal chains
-
-### G-Code Generation
-- **PGMCompiler**: Low-level G-Code generation for Aerotech A3200
-- **Transformations**: Rotation, translation, flip, homothety (refractive index compensation)
-- **Warp compensation**: Surface mapping correction using RBF interpolation
-- **Context managers**: `repeat()`, `for_loop()`, `axis_rotation()` for structured G-Code
-
-### Organization
-- **Cell**: Container for grouping components (waveguides, markers, trenches)
-- **Device**: Top-level object managing cells, plotting, and G-Code export
-- **Spreadsheet**: Automated Excel report generation with fabrication parameters
 
 ## Examples
 
@@ -186,29 +158,7 @@ python examples/base_example.py
 
 ## Documentation
 
-The complete documentation is available at [femto2.readthedocs.io](https://femto2.readthedocs.io/en/latest/).
-
-### User Guide
-- [About](https://femto2.readthedocs.io/en/latest/guide/about.html) - Overview of the library
-- [Installation](https://femto2.readthedocs.io/en/latest/guide/install.html) - Detailed installation instructions
-- [Tutorial](https://femto2.readthedocs.io/en/latest/guide/tutorial.html) - Step-by-step guide
-
-### API Reference
-- [femto](https://femto2.readthedocs.io/en/latest/api/femto.html) - Main package
-- [femto.circuits](https://femto2.readthedocs.io/en/latest/api/femto.circuits.html) - Circuit components
-- [femto.curves](https://femto2.readthedocs.io/en/latest/api/femto.curves.html) - Bend profile functions
-- [femto.device](https://femto2.readthedocs.io/en/latest/api/femto.device.html) - Device and Cell classes
-- [femto.helpers](https://femto2.readthedocs.io/en/latest/api/femto.helpers.html) - Helper functions
-- [femto.laserpath](https://femto2.readthedocs.io/en/latest/api/femto.laserpath.html) - Base LaserPath class
-- [femto.logger](https://femto2.readthedocs.io/en/latest/api/femto.logger.html) - Logging utilities
-- [femto.marker](https://femto2.readthedocs.io/en/latest/api/femto.marker.html) - Marker class
-- [femto.pgmcompiler](https://femto2.readthedocs.io/en/latest/api/femto.pgmcompiler.html) - PGMCompiler class
-- [femto.rasterimage](https://femto2.readthedocs.io/en/latest/api/femto.rasterimage.html) - Bitmap image support
-- [femto.spreadsheet](https://femto2.readthedocs.io/en/latest/api/femto.spreadsheet.html) - Spreadsheet generation
-- [femto.text](https://femto2.readthedocs.io/en/latest/api/femto.text.html) - Text rendering
-- [femto.trench](https://femto2.readthedocs.io/en/latest/api/femto.trench.html) - Trench and TrenchColumn classes
-- [femto.waveguide](https://femto2.readthedocs.io/en/latest/api/femto.waveguide.html) - Waveguide and NasuWaveguide classes
-- [femto.writer](https://femto2.readthedocs.io/en/latest/api/femto.writer.html) - Writer classes for plotting/G-Code
+The complete documentation is available at [femto.readthedocs.io](https://femto.readthedocs.io/en/latest/).
 
 ## Issues
 
