@@ -430,9 +430,10 @@ class LaserPath:
 
         In more detail, let's say the curvature vector is given by k = (kx, ky, kz). Here's what each component
         signifies:
-            kx: the component of the curvature along the x-axis.
-            ky: the component of the curvature along the y-axis (same as a flat, 2D, curve).
-            kz: the component of the curvature along the z-axis.
+
+        - kx: the component of the curvature along the x-axis.
+        - ky: the component of the curvature along the y-axis (same as a flat, 2D, curve).
+        - kz: the component of the curvature along the z-axis.
 
         So, each component of the curvature vector indicates the curvature of the curve in the corresponding plane
         formed by two of the three coordinate axes. The sign of each component also indicates the direction of

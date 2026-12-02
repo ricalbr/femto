@@ -26,20 +26,6 @@ integrated photonic circuits. Generate G-Code for Aerotech A3200 stages.
    :caption: API Reference
 
    api/femto
-   api/femto.circuits
-   api/femto.curves
-   api/femto.device
-   api/femto.helpers
-   api/femto.laserpath
-   api/femto.logger
-   api/femto.marker
-   api/femto.pgmcompiler
-   api/femto.rasterimage
-   api/femto.spreadsheet
-   api/femto.text
-   api/femto.trench
-   api/femto.waveguide
-   api/femto.writer
 
 .. only:: html
 

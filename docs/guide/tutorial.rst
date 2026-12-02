@@ -316,10 +316,10 @@ See ``examples/base_example.py``, ``examples/mzi_plain.py``, and ``examples/mzi_
 Next Steps
 ----------
 
-* Explore the :doc:`api/femto` reference for detailed API documentation
+* Explore the :doc:`../api/femto` reference for detailed API documentation
 * Check the examples directory in the repository for more complex circuits
 * Read about specific components:
-  - :ref:`Waveguides <waveguide>`
-  - :ref:`Trenches <trench>`
-  - :ref:`Markers <marker>`
-  - :ref:`PGMCompiler <pgmcompiler>`
+  - :doc:`Waveguides <../api/femto.waveguide>`
+  - :doc:`Trenches <../api/femto.trench>`
+  - :doc:`Markers <../api/femto.marker>`
+  - :doc:`PGMCompiler <../api/femto.pgmcompiler>`

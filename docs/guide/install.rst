@@ -17,8 +17,6 @@ If ``pip`` is not installed in the system, follow this
 
 The preferred way to install the package is using a virtual environment. In Python this can be done using several tools such as virtualenv_ or conda_.
 
-.. _virtualenv:
-
 virtualenv
 ~~~~~~~~~~
 
@@ -51,7 +49,6 @@ Check that Python is correctly activated using the command
 ..
 
 The ``python.exe`` executable should be inside the ``.\femto_venv\Scripts`` directory.
-
 
 .. _conda:
 
