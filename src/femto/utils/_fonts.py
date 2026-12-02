@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from typing import Dict
-from typing import List
-from typing import Tuple
 from typing import TypedDict
 
 Char = str
-Line = List[List[float]]  # [x_coords, y_coords]
-Lines = Tuple[Line, ...]  # tuple of lines
-KerningTable = Dict[Char, float]
+Line = list[list[float]]  # [x_coords, y_coords]
+Lines = tuple[Line, ...]  # tuple of lines
+KerningTable = dict[Char, float]
 
 
 class Glyph(TypedDict):
@@ -17,8 +14,8 @@ class Glyph(TypedDict):
     width: float
 
 
-Font = Dict[str, Glyph]
-Fonts = Dict[str, Font]
+Font = dict[str, Glyph]
+Fonts = dict[str, Font]
 
 FONTS: Fonts = {
     'stencil': {

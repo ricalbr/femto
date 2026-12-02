@@ -26,26 +26,26 @@ from plotly import graph_objs as go
 def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float) -> go.Figure:
     """2D plot base layer.
 
-    Helper function that update a 2D plot by adding the rectangle representing the sample glass, the `(0, 0)`
-    shift_origin point and formats the axis.
+    Helper function that updates a 2D plot by adding the rectangle representing the sample glass, the `(0, 0)`
+    shift_origin point and formats the axes.
 
     Parameters
     ----------
     fig : go.Figure
         Plotly Figure object to update.
     x0 : float
-        x-coordinate of the left-lower corner of the glass rectangle.
+        x-coordinate of the lower-left corner of the glass rectangle.
     y0 : float
-        y-coordinate of the left-lower corner of the glass rectangle.
+        y-coordinate of the lower-left corner of the glass rectangle.
     x1 : float
-        x-coordinate of the right-upper corner of the glass rectangle.
+        x-coordinate of the upper-right corner of the glass rectangle.
     y1 : float
-        y-coordinate of the right-upper corner of the glass rectangle.
+        y-coordinate of the upper-right corner of the glass rectangle.
 
     Returns
     -------
     go.Figure
-        Input figure updated with sample glass shape, shift_origin point and axis.
+        Input figure updated with sample glass shape, shift_origin point and axes.
     """
 
     # GLASS
@@ -177,8 +177,8 @@ def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float
 def plot3d_base_layer(fig: go.Figure) -> go.Figure:
     """3D plot base layer.
 
-    Helper function that update a 3D plot by adding the sample glass, the `(0, 0, 0)` shift_origin point and formats
-    the axis.
+    Helper function that updates a 3D plot by adding the sample glass, the `(0, 0, 0)` shift_origin point and formats
+    the axes.
 
     Parameters
     ----------
@@ -188,7 +188,7 @@ def plot3d_base_layer(fig: go.Figure) -> go.Figure:
     Returns
     -------
     go.Figure
-        Input figure updated with sample glass shape, shift_origin point and axis.
+        Input figure updated with sample glass shape, shift_origin point and axes.
     """
     # ORIGIN
     logger.debug('Add origin reference.')
@@ -272,7 +272,7 @@ class Writer(PGMCompiler, abc.ABC):
     """Abstract class representing a G-Code Writer object.
 
     A Writer class is a super-object that can store homogeneous objects (Waveguides, Markers, Trenches,
-    etc.) and provides methods to append objects, plot and export them as .pgm files.
+    etc.) and provides methods to append objects, plot, and export them as .pgm files.
     """
 
     __slots__ = ()
@@ -2202,7 +2202,7 @@ class MarkerWriter(Writer):
             yo = split_mask(y, s.astype(bool))
             zo = split_mask(z, s.astype(bool))
 
-            first = first_legend(fig, 'wg')
+            first = first_legend(fig, 'mk')
             for x, y, z in zip(xo, yo, zo):
                 fig.add_trace(
                     go.Scatter3d(

@@ -622,7 +622,7 @@ def test_device_save_empty(device) -> None:
 )
 def test_device_save(device, fn, expected) -> None:
     device.plot2d(show=False)
-    opt = {'width': 480, 'height': 320, 'scale': 2, 'engine': 'kaleido'}
+    opt = {'width': 480, 'height': 320, 'scale': 2}
     assert device.save(fn, opt) is None
     assert (Path('.').cwd() / expected).is_file()
     (Path('.').cwd() / expected).unlink()

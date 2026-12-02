@@ -486,3 +486,66 @@ def test_box(w, h, exp_x, exp_y, exp_z, param) -> None:
     np.testing.assert_almost_equal(mk.x, exp_x)
     np.testing.assert_almost_equal(mk.y, exp_y)
     np.testing.assert_almost_equal(mk.z, exp_z)
+
+
+def test_text_method(param) -> None:
+    """Test the text ablation method."""
+    mk = Marker(**param)
+    mk.text('ABC', origin=[0, 0, 0], height=1.0, angle=0.0)
+
+    # Should have generated points
+    assert len(mk.x) > 0
+    assert len(mk.y) > 0
+    assert len(mk.z) > 0
+    # All z should be at depth
+    np.testing.assert_almost_equal(mk.z, np.full_like(mk.z, param['depth']))
+
+
+def test_text_method_with_angle(param) -> None:
+    """Test text method with rotation."""
+    mk = Marker(**param)
+    mk.text('A', origin=[0, 0, 0], height=1.0, angle=45.0)
+
+    assert len(mk.x) > 0
+    assert len(mk.y) > 0
+
+
+def test_text_method_custom_font(param) -> None:
+    """Test text method with custom font."""
+    mk = Marker(**param)
+    mk.text('A', origin=[0, 0, 0], height=1.0, font='stencil')
+
+    assert len(mk.x) > 0
+
+
+def test_text_method_alignment(param) -> None:
+    """Test text method with different alignments."""
+    for align in ['left-bottom', 'center-center', 'right-top']:
+        mk = Marker(**param)
+        mk.text('A', origin=[0, 0, 0], height=1.0, alignment_position=align)
+        assert len(mk.x) > 0
+
+
+def test_text_method_true_bbox(param) -> None:
+    """Test text method with true_bbox_alignment."""
+    mk = Marker(**param)
+    mk.text('A', origin=[0, 0, 0], height=1.0, true_bbox_alignment=True)
+    assert len(mk.x) > 0
+
+
+def test_normalize_paths_single_curves(param) -> None:
+    """Test _normalize_paths with single curves (list of arrays)."""
+    mk = Marker(**param)
+    # This tests the branch at line 243-244
+    points = [np.array([[0, 0, 0], [1, 1, 0]]), np.array([[2, 2, 0], [3, 3, 0]])]
+    result = mk._normalize_paths(points)
+    assert len(result) == 2
+    assert isinstance(result[0], np.ndarray)
+    assert isinstance(result[1], np.ndarray)
+
+
+def test_normalize_paths_invalid_type(param) -> None:
+    """Test _normalize_paths with invalid type raises TypeError."""
+    mk = Marker(**param)
+    with pytest.raises(TypeError):
+        mk._normalize_paths("invalid")  # type: ignore

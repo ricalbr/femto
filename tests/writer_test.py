@@ -277,7 +277,8 @@ def test_trench_writer_plot3d(gc_param, list_tcol) -> None:
 
 
 def test_trench_writer_pgm_empty(gc_param) -> None:
-    twr = TrenchWriter(gc_param, objects=[])
+    # Use a unique dirname to avoid test pollution from other tests
+    twr = TrenchWriter(gc_param, objects=[], dirname='TRENCH_EMPTY_TEST')
     assert twr.pgm() is None
     assert not twr._export_path.is_dir()
 

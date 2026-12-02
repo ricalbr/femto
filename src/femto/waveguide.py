@@ -452,15 +452,15 @@ class Waveguide(LaserPath):
     ) -> Waveguide:
         """Add custom curve segment defined by points.
 
-        Add a curve segment to the current waveguide with a custum shape.
+        Add a curve segment to the current waveguide with a custom shape.
         Differently from the ``bend``, ``coupler`` and ``mzi`` methods, this method allows to add to the waveguide an
-        arbitrary serie of points without relying on a profile function with the structure ``f(dx, dy, dz,
+        arbitrary series of points without relying on a profile function with the structure ``f(dx, dy, dz,
         num_points)``.
 
         Parameters
         ----------
-        points: tuple[numpy.ndarray, numpy.ndarray, numpy.nparray] or np.ndarray
-            Collection of ``x-``, ``y-`` and ``z-``coordinates points.
+        points: tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray] or np.ndarray
+            Collection of ``x``-, ``y``- and ``z``-coordinates points.
         speed: float, optional
             Translation speed [mm/s]. The default value is `self.speed`.
         shutter: int, optional
@@ -492,7 +492,7 @@ class Waveguide(LaserPath):
 
 @attrs.define(kw_only=True, repr=False, init=False)
 class NasuWaveguide(Waveguide):
-    """Class that computes and stores the coordinates of a Nasu optical waveguide [#]_.
+    """Class that computes and stores the coordinates of a Nasu optical waveguide.
 
     References
     ----------

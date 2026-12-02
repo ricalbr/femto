@@ -303,6 +303,7 @@ class Marker(LaserPath):
 
     def box(self, lower_left_corner: list[float] | nparray, width: float = 1.0, height: float = 0.06) -> None:
         """Box.
+
         The function creates a rectangular ablation pattern. It takes in the lower left corner of the rectangle,
         the width and height of the rectangle as input and generates a list of points representing the vertices of
         the rectangle. The `ablation` method is then called with this list of points to create the ablation
@@ -310,11 +311,11 @@ class Marker(LaserPath):
 
         Parameters
         ----------
-        lower_left_corner: list[float]
+        lower_left_corner : list[float]
             List of points representing the lower left corner of the rectangle.
-        width: float
+        width : float
             Width of the rectangle [mm]. The default value is 1.0 mm.
-        height: float
+        height : float
             Height of the rectangle [mm]. The default value is 0.060 mm.
 
         Returns
@@ -355,9 +356,18 @@ class Marker(LaserPath):
         line_spacing: float = 1.5,
         true_bbox_alignment: bool = False,
     ) -> None:
+        # Extract x, y from origin (support both 2D and 3D origins)
+        origin_arr = np.asarray(origin, dtype=np.float64)
+        if origin_arr.shape == (3,):
+            origin_2d = origin_arr[:2]
+        elif origin_arr.shape == (2,):
+            origin_2d = origin_arr
+        else:
+            raise ValueError(f'Origin must have 2 or 3 elements, got {origin_arr.shape}')
+
         txt = Text(
             text=text,
-            origin=origin,
+            origin=origin_2d,
             height=height,
             angle=angle,
             alignment_position=alignment_position,

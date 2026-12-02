@@ -29,11 +29,10 @@ repos:
         -   --remove-unused-variables
 
   - repo: https://github.com/psf/black
-    rev: 24.10.0
+    rev: 26.10.1
     hooks:
       - id: black
         args: [ --safe ]
-        additional_dependencies: [ 'click==8.0.4' ]
 
   - repo: https://github.com/PyCQA/flake8
     rev: 7.1.1
@@ -42,22 +41,22 @@ repos:
         language_version: python3
 
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.18.0
+    rev: v3.19.1
     hooks:
       - id: pyupgrade
         exclude: ^test/
         args:
-        -   --py38-plus
+        -   --py39-plus
 
   - repo: https://github.com/asottile/reorder-python-imports
     rev: v3.14.0
     hooks:
       - id: reorder-python-imports
         exclude: ^(pre_commit/resources/|testing/resources/python3_hooks_repo/)
-        args: [ --py38-plus, --add-import, 'from __future__ import annotations' ]
+        args: [ --py39-plus, --add-import, 'from __future__ import annotations' ]
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.12.1
+    rev: v1.14.1
     hooks:
       - id: mypy
         additional_dependencies:

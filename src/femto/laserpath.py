@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import copy
 import pathlib
+from collections.abc import Sequence
 from typing import Any
-from typing import Sequence
 
 import attrs
 import dill
@@ -696,14 +696,14 @@ class LaserPath:
 
         Parameters
         ----------
-        l_curve: float, optional
+        l_curve : float, optional
             Length of the laser path segment [mm]. The default value is 0.0 mm.
-        speed: float, optional
+        speed : float, optional
             Translation speed [mm/s]. The default value is `self.speed`.
 
         Returns
         -------
-        num: int
+        int
             The number of subdivisions.
         """
 

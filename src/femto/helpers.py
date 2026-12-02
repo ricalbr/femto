@@ -4,10 +4,10 @@ import functools
 import itertools
 import os
 import pathlib
+from collections.abc import Generator
+from collections.abc import Iterable
+from collections.abc import Iterator
 from typing import Any
-from typing import Generator
-from typing import Iterable
-from typing import Iterator
 
 import numpy as np
 import numpy.typing as npt
