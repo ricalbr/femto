@@ -9,15 +9,14 @@ This example demonstrates:
 - Generating G-Code for all layers using Device.pgm()
 - Exporting fabrication spreadsheet
 """
-
 from __future__ import annotations
 
 from femto.curves import sin
-from femto.device import Cell, Device
+from femto.device import Cell
+from femto.device import Device
 from femto.marker import Marker
 from femto.trench import TrenchColumn
 from femto.waveguide import Waveguide
-
 
 # =============================================================================
 # SAMPLE DIMENSIONS
@@ -174,4 +173,4 @@ circ.pgm()
 #     'objective': '20X WI',
 # })
 
-print("Done! G-Code files generated for all layers.")
+print('Done! G-Code files generated for all layers.')

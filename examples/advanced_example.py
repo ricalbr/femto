@@ -9,16 +9,17 @@ This example demonstrates:
 - Marker text and ablation patterns
 - Cell-based organization for complex circuits
 """
-
 from __future__ import annotations
 
 import numpy as np
-
-from femto.curves import sin, spline, spline_bridge
-from femto.device import Cell, Device
+from femto.curves import sin
+from femto.curves import spline
+from femto.curves import spline_bridge
+from femto.device import Cell
+from femto.device import Device
 from femto.marker import Marker
-from femto.waveguide import NasuWaveguide, Waveguide
-
+from femto.waveguide import NasuWaveguide
+from femto.waveguide import Waveguide
 
 # =============================================================================
 # SAMPLE DIMENSIONS
@@ -223,4 +224,4 @@ circuit.pgm()
 #     'lasername': PARAM_GC['laser'],
 # })
 
-print("Done! Advanced circuit G-Code generated.")
+print('Done! Advanced circuit G-Code generated.')
