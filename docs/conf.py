@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import importlib.metadata
 import os
 import shutil
 import sys
@@ -48,8 +49,8 @@ project = 'femto'
 copyright = str(now.year) + ', Riccardo Albiero'
 author = 'Riccardo Albiero'
 
-# version = femto.__version__
-# release = femto.__version__
+version = importlib.metadata.version('femto')
+release = importlib.metadata.version('femto')
 
 language = 'en'
 
