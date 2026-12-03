@@ -1,3 +1,14 @@
+#!/usr/bin/env python3
+"""
+MZI with Trenches Example: Complete circuit with waveguides, markers, and isolation trenches.
+
+This example demonstrates:
+- Organizing components using Cells (layers)
+- Creating isolation trenches from waveguide layouts
+- Adding alignment markers and text labels
+- Generating G-Code for all layers using Device.pgm()
+- Exporting fabrication spreadsheet
+"""
 from __future__ import annotations
 
 from femto.curves import sin
@@ -7,7 +18,15 @@ from femto.marker import Marker
 from femto.trench import TrenchColumn
 from femto.waveguide import Waveguide
 
+# =============================================================================
+# SAMPLE DIMENSIONS
+# =============================================================================
+SAMPLE_X: float = 25.0
+SAMPLE_Y: float = 10.0
+
+# =============================================================================
 # WAVEGUIDE PARAMETERS
+# =============================================================================
 PARAM_WG = dict(
     scan=6,
     speed=20,
@@ -22,20 +41,25 @@ PARAM_WG = dict(
     x_init=-2.0,
     y_init=5.0,
     z_init=0.035,
-    samplesize=(25, 10),
+    samplesize=(SAMPLE_X, SAMPLE_Y),
 )
 
+# =============================================================================
 # MARKER PARAMETERS
+# =============================================================================
 PARAM_MK = dict(
     scan=1,
     speed=4,
     depth=0.001,
     speed_pos=5,
+    speed_closed=5,
     lx=1,
     ly=0.05,
 )
 
+# =============================================================================
 # TRENCH PARAMETERS
+# =============================================================================
 PARAM_TC = dict(
     n_pillars=3,
     length=1.0,
@@ -43,59 +67,110 @@ PARAM_TC = dict(
     deltaz=0.0015,
     h_box=0.075,
     base_folder='',
+    speed_wall=4.0,
+    speed_floor=4.0,
+    round_corner=0.010,
+    beam_waist=0.004,
 )
 
+# =============================================================================
 # G-CODE PARAMETERS
+# =============================================================================
 PARAM_GC = dict(
-    filename='MZI.pgm',
+    filename='MZI_with_trenches.pgm',
     laser='pharos',
-    samplesize=(25, 10),
+    samplesize=(SAMPLE_X, SAMPLE_Y),
     rotation_angle=1.0,
+    minimal_gcode=True,
 )
 
-# Create Device object that will contain waveguides, markers and trenches
+
+# =============================================================================
+# CREATE DEVICE
+# =============================================================================
 circ = Device(**PARAM_GC)
 
-# WAVEGUIDES
-# Collect all the waveguides in a Cell objects
+# -----------------------------------------------------------------------------
+# CELL: Waveguides & Markers
+# -----------------------------------------------------------------------------
 wgs = Cell(name='waveguides-markers')
 
-# SWG
+# -- Straight waveguide (reference) --
 wg = Waveguide(**PARAM_WG)
-wg.start().linear([PARAM_WG['samplesize'][0] + 4, 0.0, 0.0], mode='INC').end()
+sample_x = SAMPLE_X
+wg.start().linear([sample_x + 4, 0.0, 0.0], mode='INC').end()
 wgs.add(wg)
 
-# MZIs
+# -- MZI Array --
 delta_x = wg.dx_bend
-l_x = (PARAM_WG['samplesize'][0] + 4 - delta_x * 4) / 2
+l_x = (sample_x + 4 - delta_x * 4) / 2
+
 for i in range(6):
     wg = Waveguide(**PARAM_WG)
     wg.start([wg.x_init, wg.y_init + (i + 1) * wg.pitch, wg.z_init])
     wg.linear([l_x, 0, 0])
     wg.mzi(dy=(-1) ** i * wg.dy_bend, dz=0, fx=sin)
-    wg.linear([wg.x_end, wg.lasty, wg.lastz], mode='ABS')
+    x_end = wg.x_end if wg.x_end is not None else wg.samplesize[0] + wg.lsafe
+    wg.linear([x_end, wg.lasty, wg.lastz], mode='ABS')
     wg.end()
     wgs.add(wg)
 
-# MARKER
-c = Marker(**PARAM_MK)
-c.cross([PARAM_GC['samplesize'][0] / 2, 4.0])
-wgs.add(c)
+# -- Alignment Marker --
+mk = Marker(**PARAM_MK)
+sample_x_gc = SAMPLE_X
+mk.cross([sample_x_gc / 2, 4.0])
+wgs.add(mk)
 
-# After the for loop add all of the waveguides and markers to the circuit
+# Add waveguides cell to device
 circ.add(wgs)
 
-# TRENCH
+# -----------------------------------------------------------------------------
+# CELL: Trenches
+# -----------------------------------------------------------------------------
 tcs = Cell(name='trench-layer')
-xc = PARAM_GC['samplesize'][0] / 2
+
+# Define trench column spanning the waveguide array
+sample_x_gc = SAMPLE_X
+xc = sample_x_gc / 2
+# Use the last waveguide's y_init and pitch for bounds
 ymin = wg.y_init
 ymax = wg.y_init + 6 * wg.pitch
+
 col = TrenchColumn(x_center=xc, y_min=ymin, y_max=ymax, **PARAM_TC)
 col.dig_from_waveguide(wgs.objects[Waveguide])
 tcs.add(col)
+
+# Add trench cell to device
 circ.add(tcs)
 
-# PLOT AND G-CODE EXPORT
-# Use Device's built-in functions to generate G-code scripts for the waveguides, markers and trench it contains
-circ.plot3d()
+
+# =============================================================================
+# PLOTTING & G-CODE EXPORT
+# =============================================================================
+
+# Plot 3D view of all layers
+# circ.plot3d()
+
+# Generate G-Code for all cells (creates separate .pgm files per cell)
+# - WAVEGUIDES-MARKERS_WG.pgm
+# - WAVEGUIDES-MARKERS_MK.pgm
+# - TRENCH-LAYER_TR.pgm
 circ.pgm()
+
+# Optional: Generate fabrication spreadsheet
+# circ.xlsx(metadata={
+#     'laboratory': 'CAPABLE',
+#     'samplename': 'MZI_trench',
+#     'material': 'Cornings Eagle-XG',
+#     'facet': 'Bottom',
+#     'thickness': '1 mm',
+#     'lasername': PARAM_GC['laser'],
+#     'wavelength': '1030 nm',
+#     'duration': '180 fs',
+#     'reprate': '1 MHz',
+#     'attenuator': '15 %',
+#     'preset': '1',
+#     'objective': '20X WI',
+# })
+
+print('Done! G-Code files generated for all layers.')

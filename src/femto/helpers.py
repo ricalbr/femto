@@ -239,10 +239,12 @@ def unique_filter(arrays: list[npt.NDArray[np.float64]]) -> npt.NDArray[np.float
     np.array([1, 2, 3, 4, 3])
 
     Duplicates can be selected by creating a boolean index mask as follows:
+
         - make a row-wise diff (`numpy.diff <https://numpy.org/doc/stable/reference/generated/numpy.diff.html>`_)
         - compute absolute value of all elements in order to work only with positive numbers
         - make a column-wise sum (`numpy.diff <https://numpy.org/doc/stable/reference/generated/numpy.sum.html>`_)
         - mask is converted to boolean values
+
     In this way consecutive duplicates correspond to a 0 value in the latter array.
     Converting this array to boolean (all non-zero values are True) the index mask can be retrieved.
     The first element is set to True by default since it is lost by the diff operation.

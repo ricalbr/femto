@@ -330,17 +330,19 @@ class Trench:
 
         The function takes a polygon and computes the filling toolpath.
         Such path is obtained with two strategies:
-        -   First, the outer border is added to the ``polygon_list``. The function pops polygon objects from this list,
-            buffers it, and yields the exterior coordinates of the buffered polygon.
-            Before yielding, the new polygon is added to the list as the buffered inset will be computed in the next
-            iteration. If the buffering operation returns polygons composed of different non-touching parts (`i.e.`
-            ``MultiPolygon``), each part is added to the list as a single ``Polygon`` object.
-            If no inset can be computed from the starting polygon, no object is added to the list. The generator
-            terminates when no more buffered polygons can be computed.
 
-        -   Second, after a number of insets the center of the trench floor is filled with a zig-zag pattern to avoid
-            harsh acceleration and small displacements.
-            The zig-zag hatching pattern is computed for each polygon in the ``polygon_list``.
+        - **First**, the outer border is added to the ``polygon_list``. The function pops polygon
+          objects from this list, buffers it, and yields the exterior coordinates of the buffered
+          polygon. Before yielding, the new polygon is added to the list as the buffered inset will
+          be computed in the next iteration. If the buffering operation returns polygons composed of
+          different non-touching parts (i.e. ``MultiPolygon``), each part is added to the list as a
+          single ``Polygon`` object. If no inset can be computed from the starting polygon, no object
+          is added to the list. The generator terminates when no more buffered polygons can be
+          computed.
+
+        - **Second**, after a number of insets the center of the trench floor is filled with a
+          zig-zag pattern to avoid harsh acceleration and small displacements. The zig-zag hatching
+          pattern is computed for each polygon in the ``polygon_list``.
 
         Yields
         ------
