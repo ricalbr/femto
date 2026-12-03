@@ -8,14 +8,12 @@ This example demonstrates:
 - Using Device.pgm() for automatic G-Code generation
 - Using PGMCompiler for custom G-Code export
 """
-
 from __future__ import annotations
 
 from femto.curves import sin
 from femto.device import Device
 from femto.pgmcompiler import PGMCompiler
 from femto.waveguide import Waveguide
-
 
 # =============================================================================
 # SAMPLE DIMENSIONS
@@ -27,18 +25,18 @@ SAMPLE_Y: float = 2.0
 # WAVEGUIDE PARAMETERS
 # =============================================================================
 PARAM_WG = dict(
-    scan=6,              # Number of scans
-    speed=20,            # Writing speed [mm/s]
-    radius=15,           # Bend radius [mm]
-    depth=0.035,         # Focal depth [mm]
-    pitch=0.080,         # Waveguide pitch [mm]
-    pitch_fa=0.127,      # Fan-in/fan-out pitch [mm]
-    int_dist=0.007,      # Coupler interaction distance [mm]
-    int_length=0.0,      # Coupler interaction length [mm]
-    arm_length=1.5,      # MZI arm length [mm]
-    lsafe=2,             # Safe distance from facet [mm]
-    x_init=-2.0,         # Initial x position [mm]
-    y_init=1,            # Initial y position [mm]
+    scan=6,  # Number of scans
+    speed=20,  # Writing speed [mm/s]
+    radius=15,  # Bend radius [mm]
+    depth=0.035,  # Focal depth [mm]
+    pitch=0.080,  # Waveguide pitch [mm]
+    pitch_fa=0.127,  # Fan-in/fan-out pitch [mm]
+    int_dist=0.007,  # Coupler interaction distance [mm]
+    int_length=0.0,  # Coupler interaction length [mm]
+    arm_length=1.5,  # MZI arm length [mm]
+    lsafe=2,  # Safe distance from facet [mm]
+    x_init=-2.0,  # Initial x position [mm]
+    y_init=1,  # Initial y position [mm]
     samplesize=(SAMPLE_X, SAMPLE_Y),
 )
 
@@ -99,4 +97,4 @@ with PGMCompiler(**PARAM_GC) as G:
             G.write(wg.points)
     G.toc()  # Print end time
 
-print("Done! G-Code saved to MZI_multiscan.pgm")
+print('Done! G-Code saved to MZI_multiscan.pgm')
