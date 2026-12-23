@@ -92,14 +92,18 @@ class Alignment:
 
     def calculate_offset(self, bbox: nparray) -> nparray:
         """
-        Calculate the offset coordinates corresponding to the current text alignment for a given bounding box.
+        Calculate the offset coordinates corresponding to the current text alignment
+        for a given bounding box.
 
         Parameters
         ----------
         bbox : nparray
             Bounding box as a NumPy array of shape (2, 2):
-            [[min_x, max_x],
-             [min_y, max_y]].
+
+            .. code-block:: text
+
+                [[min_x, max_x],
+                 [min_y, max_y]]
 
         Returns
         -------

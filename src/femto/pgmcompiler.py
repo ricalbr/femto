@@ -36,8 +36,8 @@ class Laser(NamedTuple):
     The class contains all the info (``name``, ``lab``) and configuration (``axis``, ``pin``, ``mode``) of the given
     laser for G-Code files.
 
-    Attributes
-    ----------
+    Fields
+    ------
     name : str
         Name of the laser source.
     lab : str
@@ -50,11 +50,11 @@ class Laser(NamedTuple):
         Mode of the PSO card.
     """
 
-    name: str  #: name of the laser source
-    lab: str  #: name of the fabrication line
-    axis: str  #: Axis of the PSO card
-    pin: int | None  #: Pin of the PSO card
-    mode: int | None  #: Mode of the PSO card
+    name: str
+    lab: str
+    axis: str
+    pin: int | None
+    mode: int | None
 
 
 class instr_deque(collections.deque):
@@ -1043,6 +1043,74 @@ class PGMCompiler:
         point_matrix = np.stack((x, y, z), axis=-1)
         logger.debug('Applied 3D rotation matrix.')
         return np.matmul(point_matrix, self.t_matrix).T
+
+    def compute_movement_time(self, points: nparray) -> float:
+        """Compute total movement time for given points using the same transformations as write().
+
+        This method applies the same geometrical transformations (shift_origin, warp compensation,
+        flip, rotation, refractive index scaling) that are applied in write() before generating G-code,
+        then computes the time based on the transformed path lengths and feed rates.
+
+        Parameters
+        ----------
+        points: numpy.ndarray
+            Numpy matrix containing the values of the tuple [X,Y,Z,F,S] coordinates.
+            Shape should be (5, N) where rows are X, Y, Z, F, S.
+
+        Returns
+        -------
+        float
+            Total movement time in seconds (including dwell time from shutter transitions).
+        """
+        try:
+            x, y, z, f_gc, s_gc = points
+        except ValueError:
+            logger.warning('Points-array is either empty or missing some coordinates. Returning 0.')
+            return 0.0
+
+        if len(x) < 2:
+            return 0.0
+
+        # Transform points (same as write())
+        x_gc, y_gc, z_gc = self.transform_points(x, y, z)
+
+        if self.minimal_gcode:
+            x_gc = remove_repeated_coordinates(x_gc)
+            y_gc = remove_repeated_coordinates(y_gc)
+            z_gc = remove_repeated_coordinates(z_gc)
+            # Note: we do NOT apply remove_repeated_coordinates to f_gc (feed rate),
+            # because it would replace all identical feed rates with NaN.
+            # Instead, we filter f_gc using the valid coordinate mask.
+            # Use a combined mask that filters out NaN in any coordinate array
+            valid_mask = ~(np.isnan(x_gc) | np.isnan(y_gc) | np.isnan(z_gc))
+            x_gc = x_gc[valid_mask]
+            y_gc = y_gc[valid_mask]
+            z_gc = z_gc[valid_mask]
+            f_gc = f_gc[valid_mask]
+
+        # Compute distances on transformed coordinates
+        if len(x_gc) < 2:
+            movement_time = 0.0
+        else:
+            dists = np.sqrt(np.diff(x_gc) ** 2 + np.diff(y_gc) ** 2 + np.diff(z_gc) ** 2)
+            # f_gc is the feed rate for each point; movement from point i to i+1 uses f_gc[i+1]
+            movement_time = float(np.sum(dists / f_gc[1:]))
+
+        # Add dwell time from shutter transitions (same logic as write())
+        # We need to simulate the shutter state changes to count the pauses
+        total_dwell = 0.0
+        shutter_on = False
+        for s in s_gc:
+            if s == 0 and shutter_on:
+                total_dwell += self.short_pause + self.long_pause
+                shutter_on = False
+            elif s == 1 and not shutter_on:
+                total_dwell += self.short_pause + self.long_pause
+                shutter_on = True
+        # Final long pause at end of write
+        total_dwell += self.long_pause
+
+        return movement_time + total_dwell
 
     def flip(
         self,

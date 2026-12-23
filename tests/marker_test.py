@@ -548,4 +548,4 @@ def test_normalize_paths_invalid_type(param) -> None:
     """Test _normalize_paths with invalid type raises TypeError."""
     mk = Marker(**param)
     with pytest.raises(TypeError):
-        mk._normalize_paths("invalid")  # type: ignore
+        mk._normalize_paths('invalid')  # type: ignore

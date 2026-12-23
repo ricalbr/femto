@@ -18,30 +18,27 @@
 [![Latest version](https://img.shields.io/static/v1?label=version&message=2.0.0&color=yellowgreen)](https://github.com/ricalbr/femto/releases/latest)
 [![Python 3.11 +](https://img.shields.io/static/v1?label=python&message=3.11%20%2B&color=blueviolet)](https://www.python.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-
-[![Codecov](https://codecov.io/gh/ricalbr/femto2/branch/main/graph/badge.svg?token=1E69VOP4ED)](https://codecov.io/gh/ricalbr/femto2)
+[![Codecov](https://codecov.io/gh/ricalbr/femto/branch/main/graph/badge.svg?token=1E69VOP4ED)](https://codecov.io/gh/ricalbr/femto)
 [![Tests](https://github.com/ricalbr/femto/actions/workflows/tests.yml/badge.svg)](https://github.com/ricalbr/femto/actions/workflows/tests.yml)
-[![Documentation Status](https://readthedocs.org/projects/femto2/badge/?version=latest)](https://femto2.readthedocs.io/en/latest/?badge=latest)
+[![Documentation Status](https://readthedocs.org/projects/femto/badge/?version=latest)](https://femto.readthedocs.io/en/latest/?badge=latest)
 [![pre-commit.ci status](https://results.pre-commit.ci/badge/github/ricalbr/femto/main.svg)](https://results.pre-commit.ci/latest/github/ricalbr/femto/main)
-
-
 
 </div>
 
-`femto` is an open-source package for the design of integrated optical circuits.
-The library consists of a growing list of parts and modules, which can be composed to construct complex optical components and large circuits.
-The optical components can be plotted and exported to a .pgm file for the fabrication of the circuit.
+`femto` is an open-source package for the design of integrated optical circuits fabricated with femtosecond laser writing. The library consists of a growing list of parts and modules, which can be composed to construct complex optical components and large circuits. The optical components can be plotted and exported to a `.pgm` file for the fabrication of the circuit on Aerotech A3200 stages.
 
-## <img src="https://mir-s3-cdn-cf.behance.net/project_modules/disp/511fdf30195555.560572b7c51e9.gif" alt="femto logo" width="32"> Table of Contents
+## Table of Contents
 
 - [Installation](#installation)
-- [Usage](#usage)
+- [Quick Start](#quick-start)
+- [Key Features](#key-features)
+- [Examples](#examples)
+- [Documentation](#documentation)
 - [Issues](#issues)
-<!-- * [License](#license) -->
 
 ## Installation
 
-The package can be installed using `pip` (Python 3.9+)
+The package can be installed using `pip` (Python 3.11+)
 
 ```bash
 python3 -m venv .venvs/femto
@@ -51,74 +48,82 @@ pip install git+https://github.com/ricalbr/femto.git
 
 <p align="right">(<a href="#top">back to top</a>)</p>
 
-## Usage
+## Quick Start
 
-Here a brief example on how to use the library.
+Here is a brief example on how to use the library.
 
-First, import all the required modules
+#### Import Required Modules
 
 ```python
 from femto.curves import sin
-from femto.device import Device
+from femto.device import Device, Cell
 from femto.pgmcompiler import PGMCompiler
 from femto.waveguide import Waveguide
 ```
 
-Set waveguide parameters
+#### Define Waveguide Parameters
 
 ```python
-PARAM_WG = dict(scan=4,
-                speed=7.5,
-                depth=0.050,
-                radius=25)
+PARAM_WG = dict(
+    scan=4,
+    speed=7.5,
+    depth=0.050,
+    radius=25,
+    pitch=0.080,
+    int_dist=0.007,
+    int_length=0.0,
+    arm_length=1.5,
+)
 ```
 
-Create a list of waveguides as
+#### Create Waveguides
 
 ```python
 wgs = []
 
-# SWG
+# Straight waveguide
 wg = Waveguide(**PARAM_WG)
 wg.start([-2, 4.5, 0.050])
 wg.linear([27, 4.5, 0.050], mode='ABS')
 wg.end()
 wgs.append(wg)
 
-# MZI
+# MZI array
 for i in range(6):
     wg = Waveguide(**PARAM_WG)
-    wg.start([-2, 5+i*0.080, 0.500])
+    wg.start([-2, 5 + i * 0.080, 0.500])
     wg.linear([10, 0, 0], mode='INC')
-    wg.mzi(dy=(-1)**i * 0.037, dz=0, fx=sin)
-    wg.linear([27, 5+i*0.080, 0.500], mode='ABS')
+    wg.mzi(dy=(-1) ** i * 0.037, dz=0, fx=sin)
+    wg.linear([27, 5 + i * 0.080, 0.500], mode='ABS')
     wg.end()
     wgs.append(wg)
 ```
 
-Now that the waveguides are defined, we set the fabrication parameters
+#### Define Fabrication Parameters
 
 ```python
-PARAM_GC = dict(filename='MZIs.pgm',
-                laser='PHAROS',
-                samplesize=(25, 10),
-                rotation_angle=0.0)
+PARAM_GC = dict(
+    filename='MZIs.pgm',
+    laser='PHAROS',
+    samplesize=(25, 10),
+    rotation_angle=0.0,
+)
 ```
 
-Create a `Device` object that allows to store the waveguides and plot them
+#### Create Device and Add Waveguides
 
 ```python
-# CIRCUIT
+# Create circuit device
 circuit = Device(**PARAM_GC)
 
 # Add waveguides to circuit
-circuit.extend(wgs)
+circuit.add(wgs)
 
-# Make a plot of the circuit
+# Plot the circuit
 circuit.plot2d()
 ```
 
-Export the G-Code with the following commands
+#### Generate G-Code
 
 ```python
 # Export G-Code file
@@ -130,21 +135,31 @@ with PGMCompiler(**PARAM_GC) as G:
             G.write(wg.points)
     G.toc()
     G.go_origin()
-
 ```
 
-Other example files can be found [here](https://github.com/ricalbr/femto/tree/main/examples).
+## Examples
 
-<p align="right">(<a href="#top">back to top</a>)</p>
+The `examples/` directory contains complete working examples:
+
+| Example | Description |
+|---------|-------------|
+| `base_example.py` | Basic MZI array with straight waveguides |
+| `mzi_plain.py` | MZI interferometers with multiscan waveguides |
+| `mzi_trench.py` | Complete circuit with waveguides, markers, and isolation trenches |
+| `advanced_example.py` | Nasu waveguides, custom splines, 3D bridges, markers |
+
+Run an example:
+```bash
+python examples/base_example.py
+```
 
 ## Documentation
-The complete documentation can be found [here](https://femto2.readthedocs.io/en/latest/).
 
-<p align="right">(<a href="#top">back to top</a>)</p>
+The complete documentation is available at [femto.readthedocs.io](https://femto.readthedocs.io/en/latest/).
 
 ## Issues
 
-To request features or report bugs open an issue [here](https://github.com/ricalbr/femto/issues)
+To request features or report bugs, open an issue [here](https://github.com/ricalbr/femto/issues).
 
 <p align="right">(<a href="#top">back to top</a>)</p>
 
