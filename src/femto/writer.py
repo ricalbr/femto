@@ -22,6 +22,8 @@ from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
 from plotly import graph_objs as go
 
+nparray = npt.NDArray[np.float64]
+
 
 def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float) -> go.Figure:
     """2D plot base layer.
@@ -276,6 +278,26 @@ class Writer(PGMCompiler, abc.ABC):
     """
 
     __slots__ = ()
+
+    def compute_movement_time(self, points: nparray) -> float:
+        """Compute total movement time for given points using the same transformations as PGMCompiler.write().
+
+        This method delegates to PGMCompiler.compute_movement_time() which applies the same geometrical
+        transformations (shift_origin, warp compensation, flip, rotation, refractive index scaling)
+        before computing the path length and movement time.
+
+        Parameters
+        ----------
+        points: numpy.ndarray
+            Numpy matrix containing the values of the tuple [X,Y,Z,F,S] coordinates.
+            Shape should be (5, N) where rows are X, Y, Z, F, S.
+
+        Returns
+        -------
+        float
+            Total movement time in seconds (including dwell time from shutter transitions).
+        """
+        return super().compute_movement_time(points)
 
     @property
     @abc.abstractmethod
@@ -656,32 +678,33 @@ class TrenchWriter(Writer):
             self._export_path = self._export_path / filename.upper()
 
         # Export each Trench for each TrenchColumn
+        _tc_fab_time = 0.0
         for i_col, col in enumerate(self._obj_list):
             # Prepare PGM files export directory
             col_dir = self._export_path / col.base_folder / f'trenchCol{i_col + 1:03}'
             col_dir.mkdir(parents=True, exist_ok=True)
             logger.debug(f'Export trench column to "{col_dir}".')
 
-            # Export walls and floors as .pgm files
-            self._export_trench_column(column=col, column_path=col_dir)
+            # Export walls and floors as .pgm files (now returns fabrication time)
+            _tc_fab_time += self._export_trench_column(column=col, column_path=col_dir)
 
             # Create FARCALL.pgm file for all trenches in current column
-            self._farcall_trench_column(column=col, index=i_col, verbose=verbose)
+            _tc_fab_time += self._farcall_trench_column(column=col, index=i_col, verbose=verbose)
             verbose = False  # set verbose to False for all the next files.
 
         if len(self._obj_list) > 1:
             # Create a MAIN farcall file, calls all columns .pgm scripts
             logger.debug('Generate MAIN.pgm file.')
-            farcall_list = [str(pathlib.Path(f'FARCALL{i + 1:03}.pgm')) for i, col in enumerate(self._obj_list)]
-            fn = self._export_path / col.base_folder / 'MAIN.pgm'
+            farcall_list = [str(pathlib.Path(f'FARCALL{i + 1:03}.pgm')) for i, _ in enumerate(self._obj_list)]
+            # Use the last column's base_folder for the MAIN file
+            last_col = self._obj_list[-1]
+            fn = self._export_path / last_col.base_folder / 'MAIN.pgm'
             with PGMCompiler.from_dict(
                 self._param, filename=fn, aerotech_angle=None, rotation_angle=None, verbose=False
             ) as G:
                 G.farcall_list(farcall_list)
+                _tc_fab_time += G.total_dwell_time
 
-        _tc_fab_time = self._fabtime
-        for col in self._obj_list:
-            _tc_fab_time += col.fabrication_time + 10
         self._fabtime = _tc_fab_time
         string = '{:.<49} {}'.format(
             'Estimated isolation trenches fabrication time: ', datetime.timedelta(seconds=int(self._fabtime))
@@ -695,7 +718,7 @@ class TrenchWriter(Writer):
         y: npt.NDArray[np.float64],
         speed: float | list[float],
         forced_deceleration: bool | list[bool] | npt.NDArray[np.bool_] = False,
-    ) -> None:
+    ) -> float:
         """Export 2D path to PGM file.
 
         Helper function that produces a series of movements at given traslation speed and without shuttering
@@ -719,7 +742,8 @@ class TrenchWriter(Writer):
 
         Returns
         -------
-        None.
+        float
+            Estimated fabrication time for this path [s].
 
         See Also
         --------
@@ -727,14 +751,29 @@ class TrenchWriter(Writer):
         pathlib.Path : class representing cross-system filepaths.
         """
 
-        # Transform points
+        # Transform points (for compute_movement_time, z=0)
         x_arr, y_arr, _ = self.transform_points(x, y, np.zeros_like(x))
-        z_arr = [None]
+        z_arr_time = np.zeros_like(x_arr)
+
+        # Build points array for compute_movement_time: [X, Y, Z, F, S]
+        # All shutter open (S=1) since this is "without shuttering operations"
+        speed_arr = np.array(listcast(speed))
+        if speed_arr.size == 1:
+            speed_arr = np.full_like(x_arr, speed_arr[0])
+        s_arr = np.ones_like(x_arr)
+
+        points = np.vstack([x_arr, y_arr, z_arr_time, speed_arr, s_arr])
+
+        # Compute movement time using the same transformations as write()
+        fab_time = self.compute_movement_time(points)
+
+        # For G-code export, z is None (2D path)
+        z_arr_export = [None]
 
         # Export points
         instr = [
             self._format_args(x, y, z, f)
-            for (x, y, z, f) in itertools.zip_longest(x_arr, y_arr, z_arr, listcast(speed))
+            for (x, y, z, f) in itertools.zip_longest(x_arr, y_arr, z_arr_export, listcast(speed))
         ]
 
         gcode_instr = []
@@ -748,8 +787,10 @@ class TrenchWriter(Writer):
         with open(filename, 'w') as file:
             file.write(''.join(gcode_instr))
 
+        return fab_time
+
     # Private interface
-    def _export_trench_column(self, column: TrenchColumn, column_path: pathlib.Path) -> None:
+    def _export_trench_column(self, column: TrenchColumn, column_path: pathlib.Path) -> float:
         """Export Trench columns to PGM file.
 
         Helper function that exports the wall and floor scripts for each trench in a Trench Column.
@@ -763,18 +804,21 @@ class TrenchWriter(Writer):
 
         Returns
         -------
-        None.
+        float
+            Total fabrication time for the exported trench column [s].
 
         See Also
         --------
         pathlib.Path : class representing cross-system filepaths.
         """
 
+        total_fab_time = 0.0
+
         for i, trench in enumerate(column):
             # Wall script
             x_wall, y_wall = trench.border
             logger.debug(f'Export trench wall (border) for trench {trench}.')
-            self.export_array2d(
+            total_fab_time += self.export_array2d(
                 filename=column_path / f'trench{i + 1:03}_WALL.pgm',
                 x=x_wall,
                 y=y_wall,
@@ -798,7 +842,7 @@ class TrenchWriter(Writer):
                 f_decel = np.append(f_decel, f_temp)
 
             logger.debug(f'Export trench floor for trench {trench}.')
-            self.export_array2d(
+            total_fab_time += self.export_array2d(
                 filename=column_path / f'trench{i + 1:03}_FLOOR.pgm',
                 x=x_floor,
                 y=y_floor,
@@ -825,7 +869,7 @@ class TrenchWriter(Writer):
                 y_bed_block = np.append(y_bed_block, y_temp)
                 f_decel = np.append(f_decel, f_temp)
 
-            self.export_array2d(
+            total_fab_time += self.export_array2d(
                 filename=column_path / f'trench_BED_{i + 1:03}.pgm',
                 x=x_bed_block,
                 y=y_bed_block,
@@ -833,7 +877,9 @@ class TrenchWriter(Writer):
                 forced_deceleration=f_decel,
             )
 
-    def _farcall_trench_column(self, column: TrenchColumn, index: int, verbose: bool = False) -> None:
+        return total_fab_time
+
+    def _farcall_trench_column(self, column: TrenchColumn, index: int, verbose: bool = False) -> float:
         """Trench Column FARCALL generator
 
         The function compiles a Trench Column by loading the wall and floor scripts, and then calling them with the
@@ -849,7 +895,8 @@ class TrenchWriter(Writer):
 
         Returns
         -------
-        None.
+        float
+            Total fabrication time for the farcall program [s].
         """
 
         logger.debug('Generate U-Trench columns FARCALL.pgm file.')
@@ -904,12 +951,13 @@ class TrenchWriter(Writer):
                     G.instruction(f'G1 U{column.u[0]:.6f}')
                 G.remove_program(floor_filename)
 
-            # BED
+            # BED - use last nbox value or 0 if no trenches
+            nbox_val = nbox if 'nbox' in locals() else 0
             for i_bed, bed_block in enumerate(column.bed_list):
                 x0, y0, z0 = self.transform_points(
                     np.array(bed_block.block.exterior.coords.xy[0])[0],
                     np.array(bed_block.block.exterior.coords.xy[1])[0],
-                    np.array(nbox * column.h_box + column.z_off),
+                    np.array(nbox_val * column.h_box + column.z_off),
                 )
                 # load filenames (beds)
                 bed_filename = f'trench_BED_{i_bed + 1:03}.pgm'
@@ -932,6 +980,7 @@ class TrenchWriter(Writer):
                 G.remove_program(bed_filename)
 
             G.instruction('MSGCLEAR -1\n')
+            return G.total_dwell_time
 
     def _plot2d_trench(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
         """2D plot helper.
@@ -1327,7 +1376,6 @@ class WaveguideWriter(Writer):
 
             repeat_per_wg = []
             for index, wg in enumerate(listcast(self.objs)):
-                _wg_fab_time += wg.fabrication_time
                 logger.debug(f'Export {wg}.')
 
                 wg_fn = f'WG_{index + 1:03}.pgm'
@@ -1337,10 +1385,11 @@ class WaveguideWriter(Writer):
                 G.instruction('WAIT (DATAITEM_QueueLineCount > 250)')
                 G.instruction('\n')
                 G._enter_axis_rotation()
+                # Compute fabrication time using transformed points (includes movement + dwell)
+                _wg_fab_time += G.compute_movement_time(wg.points)
                 G.write(wg.points)
                 G._exit_axis_rotation()
                 G.close()
-                _wg_fab_time += G.total_dwell_time
                 del G
 
             parameters = copy.deepcopy(self._param)
@@ -1360,13 +1409,15 @@ class WaveguideWriter(Writer):
                 gcode_farcall.dwell(self.short_pause)
             gcode_farcall.go_origin()
             gcode_farcall.close()
+            _wg_fab_time += gcode_farcall.total_dwell_time
         else:
             fn = pathlib.Path(fn).stem + '_WG.pgm'
             with PGMCompiler.from_dict(self._param, filename=fn, verbose=verbose) as G:
                 for bunch in self.objs:
                     with G.repeat(listcast(bunch)[0].scan):
                         for wg in listcast(bunch):
-                            _wg_fab_time += wg.fabrication_time
+                            # Compute fabrication time using transformed points (includes movement + dwell)
+                            _wg_fab_time += G.compute_movement_time(wg.points)
                             G.write(wg.points)
                 G.go_init()
                 _wg_fab_time += G.total_dwell_time
@@ -1716,11 +1767,13 @@ class NasuWriter(Writer):
         with PGMCompiler.from_dict(self._param, filename=fn, verbose=verbose) as G:
             for nwg in self._obj_list:
                 for shift in nwg.adj_scan_order:
-                    _nwg_fab_time += nwg.fabrication_time
                     dx, dy, dz = nwg.adj_scan_shift
                     coord_shift = np.array([dx, dy, dz, 0, 0]).reshape(-1, 1)
+                    points = nwg.points + shift * coord_shift
                     logger.debug(f'Export {nwg}.')
-                    G.write(nwg.points + shift * coord_shift)
+                    # Compute fabrication time using transformed points (includes movement + dwell)
+                    _nwg_fab_time += G.compute_movement_time(points)
+                    G.write(points)
             G.go_init()
             _nwg_fab_time += G.total_dwell_time
         del G
@@ -2066,7 +2119,8 @@ class MarkerWriter(Writer):
             for idx, mk in enumerate(flatten(self._obj_list)):
                 logger.debug(f'Export {mk}.')
                 with G.repeat(mk.scan):
-                    _mk_fab_time += mk.fabrication_time
+                    # Compute fabrication time using transformed points (includes movement + dwell)
+                    _mk_fab_time += G.compute_movement_time(mk.points)
                     G.comment(f'MARKER {idx + 1}')
                     G.write(mk.points)
                     G.comment('')
