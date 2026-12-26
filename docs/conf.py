@@ -6,13 +6,20 @@ import os
 import shutil
 import sys
 
+from sphinx.ext import apidoc
+
 now = datetime.datetime.now()
 
-if os.path.exists('api'):
-    shutil.rmtree('api')
-os.system('sphinx-apidoc -feTo api ./../src/femto/  ./../src/femto/utils')
+docs_dir = os.path.dirname(os.path.abspath(__file__))
+api_dir = os.path.join(docs_dir, 'api')
+src_dir = os.path.join(os.path.dirname(docs_dir), 'src')
 
-sys.path.insert(0, os.path.abspath('../src/'))
+# Regenerate the API pages. Call apidoc from Python, the sphinx-apidoc script may not be on the PATH.
+if os.path.exists(api_dir):
+    shutil.rmtree(api_dir)
+apidoc.main(['-feTo', api_dir, os.path.join(src_dir, 'femto'), os.path.join(src_dir, 'femto', 'utils')])
+
+sys.path.insert(0, src_dir)
 
 extensions = [
     'sphinx.ext.autodoc',

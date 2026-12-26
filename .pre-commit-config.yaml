@@ -52,7 +52,8 @@ repos:
     rev: v3.14.0
     hooks:
       - id: reorder-python-imports
-        exclude: ^(pre_commit/resources/|testing/resources/python3_hooks_repo/)
+        # Conflicts with black on the blank line after a module docstring
+        exclude: ^examples/
         args: [ --py39-plus, --add-import, 'from __future__ import annotations' ]
 
   - repo: https://github.com/pre-commit/mirrors-mypy

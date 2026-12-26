@@ -9,6 +9,7 @@ This example demonstrates:
 - Generating G-Code for all layers using Device.pgm()
 - Exporting fabrication spreadsheet
 """
+
 from __future__ import annotations
 
 from femto.curves import sin

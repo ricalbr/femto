@@ -8,6 +8,7 @@ This example demonstrates:
 - Using Device.pgm() for automatic G-Code generation
 - Using PGMCompiler for custom G-Code export
 """
+
 from __future__ import annotations
 
 from femto.curves import sin

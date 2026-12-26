@@ -20,7 +20,7 @@ def all_cols():
     from femto.spreadsheet import ColumnData
 
     default_cols = []
-    with open(src_path / 'utils' / 'spreadsheet_columns.txt') as f:
+    with open(src_path / 'utils' / 'spreadsheet_columns.txt', encoding='utf-8') as f:
         next(f)
         for line in f:
             tag, name, unit, width, fmt = line.strip().split(', ')

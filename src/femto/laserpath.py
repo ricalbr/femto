@@ -471,13 +471,14 @@ class LaserPath:
         Returns
         -------
         nparray
-            Point-by-point curvature radius.
+            Point-by-point curvature radius. The radius is infinite where the path is straight.
         """
         _, k = self.curvature()
         k_magnitude = np.sqrt(np.sum(k**2, axis=1))
         return np.divide(
             np.ones_like(k_magnitude),
             k_magnitude,
+            out=np.full_like(k_magnitude, np.inf),
             where=~np.isclose(k_magnitude, np.zeros_like(k_magnitude), atol=1e-3),
         )
 

@@ -9,6 +9,7 @@ This example demonstrates:
 - Marker text and ablation patterns
 - Cell-based organization for complex circuits
 """
+
 from __future__ import annotations
 
 import numpy as np
