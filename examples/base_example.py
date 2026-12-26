@@ -9,6 +9,7 @@ This example demonstrates the fundamental workflow:
 4. Plot the circuit
 5. Export G-Code using PGMCompiler
 """
+
 from __future__ import annotations
 
 from femto.curves import sin
