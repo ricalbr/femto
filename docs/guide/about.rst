@@ -21,6 +21,8 @@ Waveguides
   - Sinusoidal (``sin``) - Smooth, low-loss bends
   - Circular (``circ``) - Constant curvature
   - Euler (``euler``, ``euler_S2``, ``euler_S4``) - Clothoid transitions
+  - Smooth (``sine_curvature``, ``flat_sine``, ``septic``, ``tapered_arc``) - Zero curvature at both ends
+  - Joined (``joined_arc``) - Consecutive bends without curvature jumps
   - Spline (``spline``, ``spline_bridge``) - Customizable with endpoint derivatives
   - Sigmoidal (``tanh``, ``erf``, ``arctan``, ``rad``, ``abv``)
   - Double sinusoidal (``double_sin``) - Matched curvature junctions

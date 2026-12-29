@@ -100,9 +100,28 @@ Create Mach-Zehnder interferometers:
 - ``spline_bridge`` - Symmetric 3D bridge
 - ``tanh``, ``erf``, ``arctan``, ``rad``, ``abv`` - Sigmoidal profiles
 - ``euler``, ``euler_S2``, ``euler_S4`` - Euler bends
+- ``sine_curvature``, ``flat_sine``, ``septic``, ``tapered_arc`` - S-bends with zero curvature at both ends
+- ``joined_arc`` - S-bend to be joined to other bends without curvature jumps
 - ``arc`` - Single circular arc
 - ``double_sin`` - Double sinusoidal with matched curvature
 - ``jack_curve`` - Custom polynomial profile
+
+By default the length of a bend is that of a circular S-bend, so the other profiles are tighter than ``radius``. Use
+``sbend_dx`` to compute the length for which ``radius`` is the actual minimum curvature radius:
+
+.. code-block:: python
+
+   dx = sbend_dx(sine_curvature, dy=wg.dy_bend, radius=wg.radius)
+   wg.bend(dy=wg.dy_bend, dz=0, fx=sine_curvature, disp_x=dx)
+
+With ``joined_arc`` the curvature is ramped only where the bend meets a straight segment. For example, a coupler without
+a straight interaction region is:
+
+.. code-block:: python
+
+   dx = sbend_dx(joined_arc, dy=wg.dy_bend, radius=wg.radius)
+   wg.bend(dy=wg.dy_bend, dz=0, fx=joined_arc, disp_x=dx, ramp_start=True, ramp_end=False)
+   wg.bend(dy=-wg.dy_bend, dz=0, fx=joined_arc, disp_x=dx, ramp_start=False, ramp_end=True)
 
 Step 4: Define Fabrication Parameters
 -------------------------------------
