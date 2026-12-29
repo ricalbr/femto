@@ -56,7 +56,8 @@ Here is a brief example on how to use the library.
 
 ```python
 from femto.curves import sin
-from femto.device import Device, Cell
+from femto.device import Device
+from femto.marker import Marker
 from femto.pgmcompiler import PGMCompiler
 from femto.waveguide import Waveguide
 ```
@@ -121,6 +122,26 @@ circuit.add(wgs)
 
 # Plot the circuit
 circuit.plot2d()
+```
+
+#### Organize the Chip in Layers
+
+```python
+mk = Marker()
+mk.cross([1, 1])
+
+circuit = Device(**PARAM_GC)
+circuit.add(wgs, layer='waveguides')
+circuit.add(mk, layer='markers')
+
+circuit.off('markers')          # hide a layer, it is also skipped in the fabrication files
+circuit.plot2d(view='bottom')   # look at the chip from the bottom
+circuit.pgm()                   # G-Code files of the active layers
+circuit.gds()                   # GDS file of the active layers
+circuit.export()                # save the objects of all the layers...
+
+new_circuit = Device(**PARAM_GC)
+new_circuit.load('EXPORT')      # ...and load them back
 ```
 
 #### Generate G-Code

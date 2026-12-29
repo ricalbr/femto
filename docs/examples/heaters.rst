@@ -58,6 +58,9 @@ Layers
 * ``12/0``: markers written by the laser, for reference
 * ``99/0``: border of the sample, for reference
 
+Each layer of the device is a cell of the file, and layers that are off are not exported. Use ``gds(view='bottom')`` to
+mirror the design. The numbers of the reference layers can be changed with ``GDSWriter(param, layers={'trench': (20, 0)})``.
+
 Alignment shapes are added to both the heaters and the contacts layers. The origin of the file is the lower-left corner
 of the sample.
 

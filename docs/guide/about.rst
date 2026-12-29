@@ -60,14 +60,14 @@ G-Code Generation
   - Warp compensation via RBF interpolation of surface mapping data
   - Shutter control with automatic dwell timing
   - Minimal G-Code optimization mode
-* **Device.pgm()**: High-level automatic G-Code generation per cell/layer
+* **Device.pgm()**: High-level automatic G-Code generation per layer
 
 Organization
 ~~~~~~~~~~~~
 
-* **Cell** (``Cell``): Container for grouping components (waveguides, markers, trenches)
-  into logical layers. Each cell generates separate G-Code files.
-* **Device** (``Device``): Top-level circuit container managing cells, plotting,
+* **Layer** (``Layer``): Container for grouping components (waveguides, markers, trenches, patches).
+  Layers can be turned on and off, each layer generates separate G-Code files.
+* **Device** (``Device``): Top-level circuit container managing layers, plotting,
   G-Code export, and spreadsheet generation.
 
 Visualization

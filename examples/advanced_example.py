@@ -7,7 +7,7 @@ This example demonstrates:
 - Custom spline curves with derivative control
 - 3D waveguide bridges (crossings)
 - Marker text and ablation patterns
-- Cell-based organization for complex circuits
+- Layers for complex circuits
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import numpy as np
 from femto.curves import sin
 from femto.curves import spline
 from femto.curves import spline_bridge
-from femto.device import Cell
 from femto.device import Device
+from femto.device import Layer
 from femto.marker import Marker
 from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
@@ -70,14 +70,14 @@ PARAM_GC = dict(
 
 
 # =============================================================================
-# CREATE DEVICE WITH CELLS
+# CREATE DEVICE WITH LAYERS
 # =============================================================================
 circuit = Device(**PARAM_GC)
 
-# Cells for organization
-waveguides_cell = Cell(name='waveguides')
-nasu_cell = Cell(name='nasu_waveguides')
-markers_cell = Cell(name='markers')
+# Layers for organization
+waveguides_layer = Layer(name='waveguides')
+nasu_layer = Layer(name='nasu_waveguides')
+markers_layer = Layer(name='markers')
 
 
 # =============================================================================
@@ -88,7 +88,7 @@ wg = Waveguide(**PARAM_WG)
 wg.start([-2, 1, 0.035])
 wg.linear([SAMPLE_X + 2, 1, 0.035], mode='ABS')
 wg.end()
-waveguides_cell.add(wg)
+waveguides_layer.add(wg)
 
 # MZI with custom arm length
 for i in range(4):
@@ -98,7 +98,7 @@ for i in range(4):
     wg.mzi(dy=(-1) ** i * wg.dy_bend, dz=0, arm_length=2.0, fx=sin)
     wg.linear([SAMPLE_X + 2, wg.lasty, wg.lastz], mode='ABS')
     wg.end()
-    waveguides_cell.add(wg)
+    waveguides_layer.add(wg)
 
 
 # =============================================================================
@@ -120,7 +120,7 @@ nwg.mzi(dy=nwg.dy_bend, dz=0, arm_length=2.0, fx=sin)
 nwg.bend(dy=-(nwg.pitch_fa - nwg.pitch), dz=0, fx=spline, disp_x=3.0)
 nwg.linear([SAMPLE_X + 2, nwg.lasty, nwg.lastz], mode='ABS')
 nwg.end()
-nasu_cell.add(nwg)
+nasu_layer.add(nwg)
 
 
 # =============================================================================
@@ -151,7 +151,7 @@ wg.bend(
 )
 wg.linear([SAMPLE_X + 2, wg.lasty, wg.lastz], mode='ABS')
 wg.end()
-waveguides_cell.add(wg)
+waveguides_layer.add(wg)
 
 
 # =============================================================================
@@ -167,7 +167,7 @@ wg.bend(disp_x=10.0, dy=0, dz=0.03, fx=spline_bridge)
 
 wg.linear([SAMPLE_X + 2, wg.lasty, wg.lastz], mode='ABS')
 wg.end()
-waveguides_cell.add(wg)
+waveguides_layer.add(wg)
 
 
 # =============================================================================
@@ -176,29 +176,29 @@ waveguides_cell.add(wg)
 # Cross alignment markers (need separate Marker instances)
 mk1 = Marker(**PARAM_MK)
 mk1.cross([SAMPLE_X / 2, 1], lx=1.0, ly=0.1)
-markers_cell.add(mk1)
+markers_layer.add(mk1)
 
 mk2 = Marker(**PARAM_MK)
 mk2.cross([SAMPLE_X / 2, 8], lx=1.0, ly=0.1)
-markers_cell.add(mk2)
+markers_layer.add(mk2)
 
 # Ruler with ticks every 0.5mm
 mk3 = Marker(**PARAM_MK)
 mk3.ruler(y_ticks=np.arange(0, 10, 0.5), lx=0.5, lx2=0.3, x_init=-1.5)
-markers_cell.add(mk3)
+markers_layer.add(mk3)
 
 # Text label
 mk4 = Marker(**PARAM_MK)
 mk4.text('ADV_01', origin=[SAMPLE_X / 2, 13], height=0.3, font='stencil')
-markers_cell.add(mk4)
+markers_layer.add(mk4)
 
 
 # =============================================================================
 # ADD CELLS TO DEVICE
 # =============================================================================
-circuit.add(waveguides_cell)
-circuit.add(nasu_cell)
-circuit.add(markers_cell)
+circuit.add(waveguides_layer)
+circuit.add(nasu_layer)
+circuit.add(markers_layer)
 
 
 # =============================================================================

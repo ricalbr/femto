@@ -3,7 +3,7 @@
 MZI with Trenches Example: Complete circuit with waveguides, markers, and isolation trenches.
 
 This example demonstrates:
-- Organizing components using Cells (layers)
+- Organizing components using layers
 - Creating isolation trenches from waveguide layouts
 - Adding alignment markers and text labels
 - Generating G-Code for all layers using Device.pgm()
@@ -13,8 +13,8 @@ This example demonstrates:
 from __future__ import annotations
 
 from femto.curves import sin
-from femto.device import Cell
 from femto.device import Device
+from femto.device import Layer
 from femto.marker import Marker
 from femto.trench import TrenchColumn
 from femto.waveguide import Waveguide
@@ -92,9 +92,9 @@ PARAM_GC = dict(
 circ = Device(**PARAM_GC)
 
 # -----------------------------------------------------------------------------
-# CELL: Waveguides & Markers
+# LAYER: Waveguides & Markers
 # -----------------------------------------------------------------------------
-wgs = Cell(name='waveguides-markers')
+wgs = Layer(name='waveguides-markers')
 
 # -- Straight waveguide (reference) --
 wg = Waveguide(**PARAM_WG)
@@ -122,13 +122,13 @@ sample_x_gc = SAMPLE_X
 mk.cross([sample_x_gc / 2, 4.0])
 wgs.add(mk)
 
-# Add waveguides cell to device
+# Add waveguides layer to device
 circ.add(wgs)
 
 # -----------------------------------------------------------------------------
-# CELL: Trenches
+# LAYER: Trenches
 # -----------------------------------------------------------------------------
-tcs = Cell(name='trench-layer')
+tcs = Layer(name='trench-layer')
 
 # Define trench column spanning the waveguide array
 sample_x_gc = SAMPLE_X
@@ -141,7 +141,7 @@ col = TrenchColumn(x_center=xc, y_min=ymin, y_max=ymax, **PARAM_TC)
 col.dig_from_waveguide(wgs.objects[Waveguide])
 tcs.add(col)
 
-# Add trench cell to device
+# Add trench layer to device
 circ.add(tcs)
 
 
@@ -152,7 +152,7 @@ circ.add(tcs)
 # Plot 3D view of all layers
 # circ.plot3d()
 
-# Generate G-Code for all cells (creates separate .pgm files per cell)
+# Generate G-Code for all the active layers (creates separate .pgm files per layer)
 # - WAVEGUIDES-MARKERS_WG.pgm
 # - WAVEGUIDES-MARKERS_MK.pgm
 # - TRENCH-LAYER_TR.pgm

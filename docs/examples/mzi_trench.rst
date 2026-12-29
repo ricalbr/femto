@@ -7,7 +7,7 @@ MZI with Trenches Example
 
 This example demonstrates:
 
-* Organizing components using ``Cell`` (layers)
+* Organizing components using ``Layer``
 * Creating isolation trenches from waveguide layouts
 * Adding alignment markers
 * Generating G-Code for all layers using ``Device.pgm()``

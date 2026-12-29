@@ -14,8 +14,8 @@ Basic Concepts
 ``femto`` organizes optical circuits using:
 
 * **Waveguides**: Multi-scan or Nasu waveguides with bends, couplers, and interferometers
-* **Cells**: Containers for organizing components (like layers in a layout)
-* **Device**: Top-level object that holds cells and generates G-Code
+* **Layers**: Containers for organizing components, they can be turned on and off
+* **Device**: Top-level object that holds the layers and generates G-Code and GDS files
 * **PGMCompiler**: Low-level G-Code generation for laser fabrication
 
 Step 1: Import Required Modules
@@ -24,7 +24,7 @@ Step 1: Import Required Modules
 .. code-block:: python
 
    from femto.curves import sin, circ, spline
-   from femto.device import Device, Cell
+   from femto.device import Device
    from femto.pgmcompiler import PGMCompiler
    from femto.waveguide import Waveguide, NasuWaveguide
    from femto.marker import Marker
@@ -133,7 +133,7 @@ Step 5: Create Device and Add Waveguides
    # Create circuit device
    circuit = Device(**PARAM_GC)
 
-   # Add waveguides to circuit (automatically creates 'base' cell)
+   # Add waveguides to circuit (automatically creates 'base' layer)
    circuit.add(wgs)
 
    # Plot the circuit
@@ -169,8 +169,8 @@ Step 6: Generate G-Code with PGMCompiler
 - ``tic()``/``toc()`` - Time markers
 - ``close()`` - Write .pgm file
 
-Step 7: Advanced Usage - Cells for Organization
------------------------------------------------
+Step 7: Advanced Usage - Layers for Organization
+------------------------------------------------
 
 Organize components into logical layers:
 
@@ -178,14 +178,8 @@ Organize components into logical layers:
 
    circuit = Device(**PARAM_GC)
 
-   # Create cells for different layers
-   waveguides_cell = Cell(name='waveguides')
-   trenches_cell = Cell(name='trenches')
-   markers_cell = Cell(name='markers')
-
-   # Add waveguides to cell
-   for wg in wgs:
-       waveguides_cell.add(wg)
+   # Add waveguides to a layer, it is created automatically
+   circuit.add(wgs, layer='waveguides')
 
    # Add trenches (isolation trenches around waveguides)
    from femto.trench import TrenchColumn
@@ -202,23 +196,60 @@ Organize components into logical layers:
    ymax = max(wg.y_init for wg in wgs)
    col = TrenchColumn(x_center=xc, y_min=ymin, y_max=ymax, **PARAM_TC)
    col.dig_from_waveguide(wgs)
-   trenches_cell.add(col)
+   circuit.add(col, layer='trenches')
 
    # Add markers
    mk = Marker(**PARAM_WG)
    mk.cross([PARAM_GC['samplesize'][0] / 2, 4.0])
-   markers_cell.add(mk)
+   circuit.add(mk, layer='markers')
 
-   # Add cells to device
-   circuit.add(waveguides_cell)
-   circuit.add(trenches_cell)
-   circuit.add(markers_cell)
-
-   # Generate all G-Code (creates separate .pgm files per cell)
+   # Generate all G-Code (creates separate .pgm files per layer)
    circuit.pgm()
 
    # Generate fabrication spreadsheet
    circuit.xlsx(metadata={'laboratory': 'CAPABLE', 'material': 'Eagle-XG'})
+
+**Turn layers on and off.** Layers that are off are hidden in the plots and they are skipped by ``pgm()``, ``gds()``
+and ``xlsx()``. In the plot, click on the legend to show or hide a layer, and on
+the ``Close Shutter`` button to show or hide the path written with the shutter closed.
+
+.. code-block:: python
+
+   circuit.off('markers')               # turn off one or more layers
+   circuit.on('markers')                # turn on one or more layers, on() for all of them
+   circuit.toggle('markers')            # change the state of a layer
+   circuit.only('trenches')             # turn off all the other layers
+   print(circuit)                       # list the layers with their content
+   circuit['waveguides'].objects        # objects of a layer, by type
+
+**Look at the top or at the bottom of the chip.** The view does not change the coordinates of the objects. The bottom
+view is the one obtained by turning the chip over around the `x` axis. The bottom facet is at ``z=0``.
+
+.. code-block:: python
+
+   circuit.plot2d(view='bottom')
+   circuit.plot3d(view='bottom', angle=180)
+
+**Save and load.** Each layer is saved in a different folder, also the ones that are off.
+
+.. code-block:: python
+
+   circuit.export()                     # EXPORT/WAVEGUIDES, EXPORT/TRENCHES, ...
+
+   new_circuit = Device(**PARAM_GC)
+   new_circuit.load('EXPORT')                                      # all the layers
+   new_circuit.load('EXPORT/WAVEGUIDES', layer='old-waveguides')   # a single layer, with a new name
+
+**Export a GDS file.** ``Device.gds()`` exports the active layers with ``GDSWriter``, that can also be used alone:
+
+.. code-block:: python
+
+   from femto.writer import GDSWriter
+
+   circuit.gds()
+
+   wr = GDSWriter(PARAM_GC, objects=wgs, layers={'waveguide': (5, 0)})
+   wr.gds('waveguides')
 
 Step 8: Using Nasu Waveguides
 -----------------------------

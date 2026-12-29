@@ -11,7 +11,7 @@ This example demonstrates:
 * **Custom spline curves** with derivative control
 * **3D waveguide bridges** (crossings) using ``spline_bridge``
 * **Marker text** and ablation patterns
-* **Cell-based organization** for complex circuits
+* **Layers** for complex circuits
 
 **Run it:**
 
