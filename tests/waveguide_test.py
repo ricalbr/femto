@@ -15,6 +15,7 @@ from femto.curves import rad
 from femto.curves import sin
 from femto.curves import spline
 from femto.curves import spline_bridge
+from femto.helpers import path_curvature
 from femto.waveguide import coupler
 from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
@@ -745,6 +746,51 @@ def test_curvature_radius_default(param) -> None:
 
     assert np.mean(wg.curvature_radius) <= (1 + x) * wg.radius
     assert np.mean(wg.curvature_radius) >= (1 - x) * wg.radius
+
+
+@pytest.mark.parametrize('sampling', ['uniform', 'random', 'density_jump', 'repeated'])
+def test_curvature_sampling(param, sampling) -> None:
+    # the curvature of a circle does not depend on the position of the points
+    r = 10
+    theta = {
+        'uniform': np.linspace(0, 1, 200),
+        'random': np.sort(np.random.default_rng(0).random(200)),
+        'density_jump': np.concatenate([np.linspace(0, 0.5, 20), np.linspace(0.5, 1, 400)]),
+        'repeated': np.repeat(np.linspace(0, 1, 200), 2),
+    }[sampling]
+    points = np.stack([r * np.sin(theta), r * (1 - np.cos(theta)), np.zeros_like(theta)], axis=1)
+    s, k = path_curvature(points)
+
+    assert s.shape == (len(theta),)
+    assert k.shape == (len(theta), 3)
+    np.testing.assert_allclose(s, r * (theta - theta[0]), atol=5e-3)
+    np.testing.assert_allclose(np.linalg.norm(k, axis=1), 1 / r, rtol=5e-3)
+
+
+def test_curvature_arc_length(param) -> None:
+    wg = Waveguide(**param)
+    wg.start().linear([2, 0, 0]).bend(dy=wg.dy_bend, dz=0.0, fx=sin).linear([2, 0, 0]).end()
+    s, k = wg.curvature()
+
+    assert s[0] == 0.0
+    assert s[-1] == pytest.approx(wg.length)
+    assert len(s) == len(k) == len(wg.path3d[0])
+
+
+def test_curvature_straight(param) -> None:
+    wg = Waveguide(**param)
+    wg.start().linear([2, 0, 0]).linear([2, 0, 0]).end()
+
+    assert np.all(np.isinf(wg.curvature_radius))
+
+
+@pytest.mark.parametrize('num', [0, 1, 2])
+def test_curvature_few_points(num) -> None:
+    s, k = path_curvature(np.arange(3.0 * num).reshape(num, 3))
+
+    assert s.shape == (num,)
+    assert k.shape == (num, 3)
+    assert np.all(k == 0)
 
 
 def test_cmd_rate(param) -> None:
