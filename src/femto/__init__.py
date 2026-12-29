@@ -2,8 +2,15 @@ from __future__ import annotations
 
 import logging
 import sys
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version
 
 from femto.logger import CustomConsoleFormatter
+
+try:
+    __version__ = version('femto')
+except PackageNotFoundError:  # running from a source tree that is not installed
+    __version__ = 'unknown'
 
 # from femto.logger import DEBUGFORMATTER
 
