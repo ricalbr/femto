@@ -146,6 +146,7 @@ The `examples/` directory contains complete working examples:
 | `base_example.py` | Basic MZI array with straight waveguides |
 | `mzi_plain.py` | MZI interferometers with multiscan waveguides |
 | `mzi_trench.py` | Complete circuit with waveguides, markers, and isolation trenches |
+| `heaters.py` | Photolithography masks (GDS) for heaters, contacts and pads of 8- and 20-mode processors |
 | `advanced_example.py` | Nasu waveguides, custom splines, 3D bridges, markers |
 
 Run an example:

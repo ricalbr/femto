@@ -19,6 +19,7 @@ integrated photonic circuits. Generate G-Code for Aerotech A3200 stages.
    examples/basic
    examples/mzi_plain
    examples/mzi_trench
+   examples/heaters
    examples/advanced
 
 .. toctree::

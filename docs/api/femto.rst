@@ -14,6 +14,7 @@ Submodules
    femto.laserpath
    femto.logger
    femto.marker
+   femto.patch
    femto.pgmcompiler
    femto.rasterimage
    femto.spreadsheet
