@@ -24,7 +24,10 @@ from femto.writer import GDSWriter
 from femto.writer import MarkerWriter
 from femto.writer import NasuWriter
 from femto.writer import PatchWriter
+from femto.writer import PLOT_CONFIG
+from femto.writer import PLOT_SCRIPT
 from femto.writer import plot2d_base_layer
+from femto.writer import add_buttons
 from femto.writer import plot3d_base_layer
 from femto.writer import TrenchWriter
 from femto.writer import WaveguideWriter
@@ -342,7 +345,7 @@ class Device:
         self._plot_layers('plot2d', show_shutter_close)
         x0, y0, x1, y1 = WaveguideWriter(self._param)._get_glass_borders()
         plot2d_base_layer(fig=self.fig, x0=x0, y0=y0, x1=x1, y1=y1, view=view, angle=angle)
-        self._add_shutter_button(x=0.74)
+        self._add_shutter_button()
         self._show_and_save(show, save)
 
     def plot3d(
@@ -378,8 +381,9 @@ class Device:
         """
         logger.info('Plotting 3D objects...')
         self._plot_layers('plot3d', show_shutter_close)
-        plot3d_base_layer(self.fig, view=view, angle=angle)
-        self._add_shutter_button(x=1.0)
+        glass = WaveguideWriter(self._param)._get_glass_borders()
+        plot3d_base_layer(self.fig, view=view, angle=angle, glass=glass)
+        self._add_shutter_button()
         self._show_and_save(show, save)
 
     def save(self, filename: str = 'scheme.html', opt: dict[str, Any] | None = None) -> None:
@@ -413,7 +417,7 @@ class Device:
 
         fn = pathlib.Path(filename)
         if fn.suffix.lower() in ['.html', '']:
-            self.fig.write_html(str(fn.with_suffix('.html')))
+            self.fig.write_html(str(fn.with_suffix('.html')), post_script=PLOT_SCRIPT, config=PLOT_CONFIG)
         else:
             self.fig.write_image(str(fn), **opt)
         logger.info(f'Plot saved to "{fn}".')
@@ -592,13 +596,14 @@ class Device:
                     wr = writers[typ](self._param, objects=objs)
                     getattr(wr, method)(fig=self.fig, show_shutter_close=show_shutter_close)
             names = set()
+            title = re.sub(r'\b[a-z]', lambda m: m.group().upper(), layer.name)
             for trace in self.fig.data[num_traces:]:
                 if self.keys != ['base']:
                     # One entry in the legend of each layer for each type of object
                     has_data = trace.x is not None and len(trace.x) > 0
                     trace.showlegend = has_data and trace.name not in names
                     trace.legendgroup = f'layer-{layer.name}'
-                    trace.legendgrouptitle = dict(text=layer.name)
+                    trace.legendgrouptitle = dict(text=f'<b>{title}</b>')
                     if has_data:
                         names.add(trace.name)
                 if trace.name == 'Close Shutter':
@@ -607,7 +612,7 @@ class Device:
                 if not layer.active:
                     trace.visible = 'legendonly'
 
-    def _add_shutter_button(self, x: float) -> None:
+    def _add_shutter_button(self) -> None:
         """Add a button to show and hide the path with closed shutter of all the layers."""
         if self.fig is None:
             return
@@ -621,25 +626,12 @@ class Device:
             args=[{'mode': 'lines'}, closed],
             args2=[{'mode': 'none'}, closed],
         )
-        menu = dict(
-            type='buttons',
-            showactive=True,
-            active=0,
-            x=x,
-            xanchor='right',
-            y=-0.18,
-            yanchor='top',
-            bgcolor='rgba(0,0,0,0)',
-            borderwidth=0,
-            pad=dict(t=0, r=0, l=0, b=0),
-            buttons=[button],
-        )
-        self.fig.update_layout(updatemenus=[*self.fig.layout.updatemenus, menu])
+        add_buttons(self.fig, [button], active=0)
 
     def _show_and_save(self, show: bool, save: bool) -> None:
         if show and self.fig is not None:
             logger.debug('Show plot.')
-            self.fig.show()
+            self.fig.show(post_script=PLOT_SCRIPT, config=PLOT_CONFIG)
         if save:
             self.save()
 

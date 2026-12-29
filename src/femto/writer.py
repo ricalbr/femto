@@ -14,6 +14,7 @@ import numpy.typing as npt
 from femto import logger
 from femto.helpers import flatten
 from femto.helpers import listcast
+from femto.helpers import repeat_shutter_points
 from femto.helpers import split_mask
 from femto.marker import Marker
 from femto.patch import PatchLayer
@@ -25,8 +26,75 @@ from femto.waveguide import Waveguide
 from plotly import graph_objs as go
 from shapely import affinity
 from shapely import geometry
+from shapely import ops
 
 nparray = npt.NDArray[np.float64]
+
+# Buttons of the plots: number of characters of the labels, number of rows and distance between two buttons [px]
+BUTTON_CHARS = 20
+BUTTON_ROWS = 2
+BUTTON_STEP = (180, 40)
+
+# Options of the plotly toolbar
+PLOT_CONFIG = {'displayModeBar': True, 'displaylogo': False}
+
+# Script for the HTML plots. It replaces the buttons drawn by plotly, whose style cannot be changed, with HTML buttons
+# that have the same function, and moves the plotly toolbar to the bottom of the page
+PLOT_SCRIPT = """
+(() => {
+  const gd = document.getElementById('{plot_id}');
+  const menus = (gd && gd.layout.updatemenus) || [];
+  if (!window.Plotly || !menus.length) return;
+
+  gd.classList.add('femto-plot');
+  const style = document.createElement('style');
+  style.textContent = `
+    .femto-plot { position: relative; }
+    .femto-plot .updatemenu-container { display: none; }
+    .femto-plot .modebar-container { top: auto !important; bottom: 34px !important; height: 0; }
+    .femto-plot .modebar { right: 72px !important; }
+    .femto-plot .modebar, .femto-plot .modebar-group { background: transparent !important; }
+    .femto-plot .modebar-btn .icon path { fill: #94a3b8 !important; transition: fill 0.15s; }
+    .femto-plot .modebar-btn:hover .icon path, .femto-plot .modebar-btn.active .icon path { fill: #2563eb !important; }
+    .femto-buttons {
+      position: absolute; right: 80px; bottom: 48px; z-index: 10;
+      display: grid; grid-auto-flow: column; grid-template-rows: repeat(ROWS, 34px); gap: 8px;
+    }
+    .femto-buttons button {
+      min-width: 136px; padding: 0 16px; border: 1px solid #d8dee6; border-radius: 10px;
+      background: #ffffff; color: #334155; cursor: pointer;
+      font: 600 13px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+    }
+    .femto-buttons button:hover { border-color: #94a3b8; box-shadow: 0 3px 8px rgba(15, 23, 42, 0.14); }
+    .femto-buttons button:active { transform: scale(0.97); }
+    .femto-buttons button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
+    .femto-buttons button[aria-pressed='true'] { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+  `;
+  document.head.appendChild(style);
+
+  const bar = document.createElement('div');
+  bar.className = 'femto-buttons';
+  menus.forEach((menu) => {
+    const spec = menu.buttons[0];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = spec.label.trim();
+    let pressed = menu.active === 0;
+    const update = () => menu.showactive && button.setAttribute('aria-pressed', pressed);
+    button.addEventListener('click', () => {
+      const args = pressed && spec.args2 ? spec.args2 : spec.args;
+      pressed = menu.showactive && !pressed;
+      update();
+      window.Plotly[spec.method](gd, ...args);
+    });
+    update();
+    bar.appendChild(button);
+  });
+  gd.appendChild(bar);
+})();
+""".replace('ROWS', str(BUTTON_ROWS))
 
 
 def _check_view(view: str, angle: int = 0) -> None:
@@ -108,7 +176,7 @@ def plot2d_base_layer(
         plot_bgcolor='rgba(0,0,0,0)',
         margin=dict(pad=15),
         xaxis=dict(
-            title='x [mm]',
+            title='<b>X [mm]</b>',
             showgrid=False,
             zeroline=False,
             showline=True,
@@ -125,7 +193,7 @@ def plot2d_base_layer(
             ),
         ),
         yaxis=dict(
-            title='y [mm]',
+            title='<b>Y [mm]</b>',
             showgrid=False,
             zeroline=False,
             showline=True,
@@ -173,43 +241,33 @@ def plot2d_base_layer(
         # The range must be cleared, otherwise a reversed axis stays reversed
         args = [[{f'{axis}.range': None, f'{axis}.autorange': value}] for value in ('reversed', True)]
         flip, restore = reversed(args) if reverse else args
-        buttons.append(dict(label=f'Flip {axis[0]}', method='relayout', args=flip, args2=restore))
+        buttons.append(dict(label=f'Flip {axis[0].upper()}', method='relayout', args=flip, args2=restore))
 
+    # Flip buttons in the first column
+    buttons.append(buttons.pop(0))
     fig.update_layout(
-        margin=dict(b=110),
+        margin=dict(t=30, b=190),
         legend=dict(
             groupclick='togglegroup',
             orientation='h',
             x=0.0,
             xanchor='left',
-            y=-0.18,
-            yanchor='top',
-            # entrywidthmode="fraction",
-            # entrywidth=0.12,
+            yref='container',
+            y=0.02,
+            yanchor='bottom',
         ),
-        # A menu for each button, so that they are independent from each other
-        updatemenus=[
-            dict(
-                type='buttons',
-                showactive=True,
-                active=-1,
-                x=x,
-                xanchor='right',
-                y=-0.18,
-                yanchor='top',
-                bgcolor='rgba(0,0,0,0)',
-                borderwidth=0,
-                pad=dict(t=0, r=0, l=0, b=0),
-                buttons=[button],
-            )
-            for x, button in zip((1.0, 0.86, 0.80), buttons)
-        ],
     )
+    add_buttons(fig, buttons)
 
     return fig
 
 
-def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.Figure:
+def plot3d_base_layer(
+    fig: go.Figure,
+    view: str = 'top',
+    angle: int = 0,
+    glass: tuple[float, float, float, float] | None = None,
+) -> go.Figure:
     """3D plot base layer.
 
     Helper function that updates a 3D plot by adding the sample glass, the `(0, 0, 0)` shift_origin point and formats
@@ -223,6 +281,9 @@ def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.F
         Side of the chip, either ``top`` or ``bottom``. The default value is ``top``.
     angle : int, optional
         Rotation of the view, either 0 or 180 degrees. The default value is 0.
+    glass : tuple[float, float, float, float], optional
+        Coordinates (`x0`, `y0`, `x1`, `y1`) of two opposite corners of the glass. If the value is ``None`` (the default
+        value) the glass is not plotted.
 
     Returns
     -------
@@ -230,6 +291,23 @@ def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.F
         Input figure updated with sample glass shape, shift_origin point and axes.
     """
     _check_view(view, angle)
+
+    # Region with waveguides and trenches
+    names = ('Waveguides', 'Nasu Waveguides', 'Trench')
+    circuit = [trace for trace in fig.data if trace.name in names and np.size(trace.x)]
+
+    # GLASS
+    aspect_y = 1.0
+    if glass is not None:
+        logger.debug('Add glass shape.')
+        x0, y0, x1, y1 = glass
+        # Keep the proportions of the glass, unless it is too narrow
+        aspect_y = float(np.clip(2 * abs(y1 - y0) / abs(x1 - x0), 0.6, 2))
+        corners = np.array([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [x0, y0, 0]])
+        add_mesh(
+            fig, [(corners[:4], np.array([[0, 1, 2], [0, 2, 3]]))], 'Glass', 'glass', color='#B2DFDB', opacity=0.25
+        )
+        add_lines(fig, [corners], 'Glass', 'glass', dict(color='#000000', width=3), is_3d=True)
 
     # ORIGIN
     logger.debug('Add origin reference.')
@@ -247,33 +325,26 @@ def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.F
     )
 
     logger.debug('Add axis labels and fix camera angle.')
-    # The bottom facet of the chip is at z=0. Views have the same orientation of the ones of the 2D plot
+    # The bottom facet of the chip is at z=0. Views have the same orientation of the ones of the 2D plot. The z-axis is
+    # always vertical, in this way the chip does not roll while it is rotated
     side = 1 if view == 'top' else -1
-    up = side if angle == 0 else -side
+    front = -1 if angle == 0 else 1
+
+    def camera(y: float, z: float) -> dict[str, Any]:
+        return dict(up=dict(x=0, y=0, z=1), center=dict(x=0, y=0, z=0), eye=dict(x=0, y=front * y, z=z))
+
+    axis = dict(showgrid=True, gridcolor='#ECEFF1', zeroline=False, showbackground=False, showspikes=False)
     fig.update_layout(
-        scene_camera=dict(up=dict(x=0, y=up * np.cos(45), z=np.sin(45)), eye=dict(x=0.0, y=0.0, z=2.5 * side)),
+        paper_bgcolor='rgba(0,0,0,0)',
+        scene_camera=camera(1.0, 1.0 * side),
         scene=dict(
             bgcolor='rgba(0,0,0,0)',
-            aspectratio=dict(
-                x=2,
-                y=1,
-                z=0.25,
-            ),
-            xaxis=dict(
-                title='x [mm]',
-                showgrid=False,
-                zeroline=False,
-            ),
-            yaxis=dict(
-                title='y [mm]',
-                showgrid=False,
-                zeroline=False,
-            ),
-            zaxis=dict(
-                title='z [mm]',
-                showgrid=False,
-                zeroline=False,
-            ),
+            dragmode='turntable',
+            aspectmode='manual',
+            aspectratio=dict(x=2, y=aspect_y, z=0.25),
+            xaxis=dict(title='<b>X [mm]</b>', **axis),
+            yaxis=dict(title='<b>Y [mm]</b>', **axis),
+            zaxis=dict(title='<b>Z [mm]</b>', nticks=4, **axis),
         ),
     )
     fig.add_trace(
@@ -293,19 +364,211 @@ def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.F
     )
 
     fig.update_layout(
-        margin=dict(b=110),
+        margin=dict(t=30, b=190),
         legend=dict(
             groupclick='togglegroup',
             orientation='h',
             x=0.0,
             xanchor='left',
-            y=-0.18,
-            yanchor='top',
-            # entrywidthmode="fraction",
-            # entrywidth=0.12,
+            yref='container',
+            y=0.02,
+            yanchor='bottom',
         ),
     )
+
+    views = {
+        '3D View': camera(1.0, 1.0 * side),
+        'Side View': camera(1.4, 0.0),
+        'Top View': camera(0.001, 1.4),
+        'Bottom View': camera(0.001, -1.4),
+    }
+    add_buttons(
+        fig,
+        [dict(label=name, method='relayout', args=[{'scene.camera': cam}]) for name, cam in views.items()],
+        showactive=False,
+    )
+    if circuit:
+        zoom, restore = {}, {}
+        for i, name in enumerate('xy'):
+            values = np.concatenate([np.asarray(trace[name], dtype=np.float64) for trace in circuit])
+            low, high = np.nanmin(values), np.nanmax(values)
+            if glass is not None:
+                edges = sorted((glass[i], glass[i + 2]))
+                low, high = max(low, edges[0]), min(high, edges[1])
+            pad = 0.05 * (high - low) or 0.1
+            zoom[f'scene.{name}axis.range'] = [low - pad, high + pad]
+            restore[f'scene.{name}axis.autorange'] = True
+        add_buttons(fig, [dict(label='Zoom To Circuit', method='relayout', args=[zoom], args2=[restore])])
     return fig
+
+
+def add_buttons(fig: go.Figure, buttons: list[dict[str, Any]], active: int = -1, showactive: bool = True) -> None:
+    """Add buttons to a figure, below the plot.
+
+    There is a menu for each button, so that they are independent from each other. Buttons are placed one on top of the
+    other in columns, from right to left. In HTML plots they are replaced by the ones of
+    ``PLOT_SCRIPT``.
+
+    Parameters
+    ----------
+    fig : go.Figure
+        Plotly Figure object to update.
+    buttons : list[dict]
+        Plotly buttons.
+    active : int, optional
+        Initial state of the buttons, 0 if they are pressed and -1 otherwise. The default value is -1.
+    showactive : bool, optional
+        Flag to highlight the buttons that are pressed. The default value is ``True``.
+
+    Returns
+    -------
+    None.
+    """
+    menus = list(fig.layout.updatemenus)
+    for button in buttons:
+        # Same number of characters with a monospaced font, so that all the buttons have the same width
+        label = button['label'].center(BUTTON_CHARS, '\u00a0')
+        menus.append(
+            dict(
+                type='buttons',
+                showactive=showactive,
+                active=active,
+                x=1.0,
+                xanchor='right',
+                y=0.0,
+                yanchor='top',
+                pad=dict(r=BUTTON_STEP[0] * (len(menus) // BUTTON_ROWS), t=70 + BUTTON_STEP[1] * (len(menus) % BUTTON_ROWS)),
+                bgcolor='#CFD8DC',
+                bordercolor='#546E7A',
+                borderwidth=1.5,
+                font=dict(family='Courier New, monospace', size=12, color='#263238', weight='bold'),
+                buttons=[{**button, 'label': label}],
+            )
+        )
+    fig.update_layout(updatemenus=menus)
+
+
+def split_shutter(x: nparray, y: nparray, z: nparray, s: nparray) -> tuple[list[nparray], list[nparray]]:
+    """Split a path in the lists of (`x`, `y`, `z`) segments with open and closed shutter."""
+    if not np.size(x):
+        return [], []
+    *xyz, s = repeat_shutter_points(np.stack([x, y, z, s]))
+    coords, mask = np.stack(xyz, axis=1), s.astype(bool)
+    return split_mask(coords, mask), split_mask(coords, ~mask)
+
+
+def join_segments(segments: list[nparray]) -> tuple[nparray, nparray, nparray]:
+    """Join a list of (`x`, `y`, `z`) segments in a single path, separated by NaN values.
+
+    A figure with a single trace is much lighter than one with a trace for each segment.
+    """
+    if not segments:
+        return np.array([]), np.array([]), np.array([])
+    gap = np.full((1, 3), np.nan)
+    x, y, z = np.concatenate([part for segment in segments for part in (segment, gap)][:-1]).T
+    return x, y, z
+
+
+def add_lines(
+    fig: go.Figure,
+    segments: list[nparray],
+    name: str,
+    group: str,
+    line: dict[str, Any],
+    label: str | None = None,
+    is_3d: bool = False,
+) -> None:
+    """Add a list of (`x`, `y`, `z`) segments to a figure with a single trace.
+
+    Parameters
+    ----------
+    fig : go.Figure
+        Plotly Figure object to update.
+    segments : list[numpy.ndarray]
+        List of the coordinates of the segments, one point for each row.
+    name : str
+        Name of the trace.
+    group : str
+        Legend group of the trace.
+    line : dict
+        Style of the line.
+    label : str, optional
+        Label shown with the coordinates of the points. If it is ``None`` the coordinates are not shown.
+    is_3d : bool, optional
+        Flag for 3D figures. The default value is ``False``.
+
+    Returns
+    -------
+    None.
+    """
+    if not segments:
+        return
+    x, y, z = join_segments(segments)
+    args: dict[str, Any] = dict(
+        x=x, y=y, mode='lines', line=line, name=name, legendgroup=group, showlegend=first_legend(fig, group)
+    )
+    if label is None:
+        args['hoverinfo'] = 'none'
+    else:
+        z_label = 'z' if is_3d else 'customdata'
+        args['hovertemplate'] = f'(%{{x:.4f}}, %{{y:.4f}}, %{{{z_label}:.4f}})<extra>{label}</extra>'
+    if is_3d:
+        fig.add_trace(go.Scatter3d(z=z, **args))
+    else:
+        fig.add_trace(go.Scattergl(customdata=z, **args))
+
+
+def outline(x: nparray, y: nparray, z: float = 0.0) -> nparray:
+    """Closed border of a polygon, without the points that are not visible in a plot (tolerance of 0.1 um)."""
+    border = geometry.Polygon(np.stack([x, y], axis=1)).simplify(1e-4).exterior.coords
+    return np.array([(xi, yi, z) for xi, yi in border])
+
+
+def wall_mesh(border: nparray, z0: float, z1: float) -> tuple[nparray, nparray]:
+    """Vertices and triangles of the vertical walls of a polygon, from ``z0`` to ``z1``."""
+    n = len(border)
+    vertices = np.concatenate([np.c_[border[:, :2], np.full(n, z)] for z in (z0, z1)])
+    i = np.arange(n - 1)
+    return vertices, np.concatenate([np.c_[i, i + 1, i + n], np.c_[i + 1, i + n + 1, i + n]])
+
+
+def floor_mesh(border: nparray, z: float) -> tuple[nparray, nparray]:
+    """Vertices and triangles of the surface of a polygon, at a given ``z``."""
+    polygon = geometry.Polygon(border[:, :2])
+    # With short edges the triangles do not cross the border of the polygon
+    width = 2 * polygon.area / polygon.length
+    triangles = [
+        t.exterior.coords[:3]
+        for t in ops.triangulate(polygon.segmentize(max(width, polygon.length / 1000)))
+        if polygon.contains(t.centroid)
+    ]
+    points, index = np.unique(np.array(triangles).reshape(-1, 2), axis=0, return_inverse=True)
+    return np.c_[points, np.full(len(points), z)], index.reshape(-1, 3)
+
+
+def add_mesh(fig: go.Figure, meshes: list[tuple[nparray, nparray]], name: str, group: str, **kwargs: Any) -> None:
+    """Add a list of meshes, given by vertices and triangles, to a 3D figure with a single trace."""
+    if not meshes:
+        return
+    offsets = np.cumsum([0] + [len(vertices) for vertices, _ in meshes[:-1]])
+    x, y, z = np.concatenate([vertices for vertices, _ in meshes]).T
+    i, j, k = np.concatenate([triangles + offset for (_, triangles), offset in zip(meshes, offsets)]).T
+    fig.add_trace(
+        go.Mesh3d(
+            x=x,
+            y=y,
+            z=z,
+            i=i,
+            j=j,
+            k=k,
+            name=name,
+            legendgroup=group,
+            showlegend=first_legend(fig, group),
+            hoverinfo='skip',
+            flatshading=True,
+            **kwargs,
+        )
+    )
 
 
 def first_legend(fig, group):
@@ -684,7 +947,7 @@ class TrenchWriter(Writer):
         fig = go.Figure()
         logger.debug('Update figure.')
         fig = self._plot3d_trench(fig=fig, style=style)
-        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        fig = plot3d_base_layer(fig, glass=self._get_glass_borders())  # Add glass, shift_origin and axis elements
         return fig
 
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
@@ -1055,45 +1318,30 @@ class TrenchWriter(Writer):
         default_tcargs = {'fillcolor': '#7E7E7E', 'mode': 'none', 'hoverinfo': 'none'}
         tcargs = {**default_tcargs, **style}
 
-        logger.debug('Add trenches beds shapes to figure.')
-        first = first_legend(fig, 'tc')
-        for bd in self._beds:
-            xt, yt = bd.border
-            xt, yt, *_ = self.transform_points(xt, yt, np.zeros_like(xt, dtype=np.float64))
-
+        for shapes, args in ((self._beds, utcargs), (self._trenches, tcargs)):
+            if not shapes:
+                continue
+            logger.debug('Add trenches shapes to figure.')
+            x, y, _ = join_segments([self._outline(shape) for shape in shapes])
             fig.add_trace(
                 go.Scattergl(
-                    x=xt,
-                    y=yt,
+                    x=x,
+                    y=y,
                     fill='toself',
-                    **utcargs,
+                    **args,
                     hovertemplate='(%{x:.4f}, %{y:.4f})<extra>TR</extra>',
-                    showlegend=first,
-                    name='Trench',
-                    legendgroup='tc',
-                )
-            )
-            first = False
-
-        logger.debug('Add trenches shapes to figure.')
-        for tr in self._trenches:
-            # get points and transform them
-            xt, yt = tr.border
-            xt, yt, *_ = self.transform_points(xt, yt, np.zeros_like(xt, dtype=np.float64))
-
-            fig.add_trace(
-                go.Scattergl(
-                    x=xt,
-                    y=yt,
-                    fill='toself',
-                    **tcargs,
-                    hovertemplate='(%{x:.4f}, %{y:.4f})<extra>TR</extra>',
-                    showlegend=False,
+                    showlegend=first_legend(fig, 'tc'),
                     name='Trench',
                     legendgroup='tc',
                 )
             )
         return fig
+
+    def _outline(self, trench: Trench, z: float = 0.0) -> nparray:
+        """Border of a trench or a bed at a given ``z``, with the transformations of the compiler."""
+        x, y = trench.border
+        x, y, *_ = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
+        return outline(x, y, z)
 
     def _plot3d_trench(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
         if style is None:
@@ -1104,140 +1352,16 @@ class TrenchWriter(Writer):
         if not self._trenches:
             return fig
 
-        first = first_legend(fig, 'tc')
-        for tr in self._trenches:
-            # get points and transform them
-            xt, yt = tr.border
-            xt, yt, *_ = self.transform_points(xt, yt, np.zeros_like(xt, dtype=np.float64))
+        logger.debug('Add trenches 3D shapes to figure.')
+        # Beds are at the bottom of the trenches
+        height = self._trenches[0].height
+        boxes = [(self._outline(tr), 0.0, tr.height) for tr in self._trenches]
+        boxes += [(self._outline(bd), 0.985 * height, height) for bd in self._beds]
 
-            # Wall surface
-            x = np.array([xt, xt])
-            y = np.array([yt, yt])
-            z = np.array([np.zeros_like(xt), tr.height * np.ones_like(xt)])
-            fig.add_trace(
-                go.Surface(
-                    x=x,
-                    y=y,
-                    z=z,
-                    colorscale=[[0, 'grey'], [1, 'grey']],
-                    showlegend=first,
-                    name='Trench',
-                    legendgroup='tc',
-                    hoverinfo='skip',
-                    showscale=False,
-                    opacity=0.6,
-                )
-            )
-            first = False
-
-            # Floor surface
-            if len(xt) % 2:
-                xt = np.append(xt, xt[0])
-                yt = np.append(yt, yt[0])
-
-            n = len(xt) // 2
-            v = np.linspace(0, 1, 10)
-            x_c1, x_c2 = xt[:n], xt[n:]
-            y_c1, y_c2 = yt[:n], yt[n:]
-
-            # Surface points (xs, ys, zs):
-            xs = np.outer(1 - v, x_c1) + np.outer(v, x_c2)
-            ys = np.outer(1 - v, y_c1) + np.outer(v, y_c2)
-            zs = tr.height * np.ones(xs.shape)
-            fig.add_trace(
-                go.Surface(
-                    x=xs,
-                    y=ys,
-                    z=zs,
-                    colorscale=[[0, 'grey'], [1, 'grey']],
-                    showlegend=False,
-                    name='Trench',
-                    legendgroup='tc',
-                    hoverinfo='skip',
-                    showscale=False,
-                )
-            )
-
-            # Perimeter points
-            fig.add_trace(
-                go.Scatter3d(
-                    x=xt,
-                    y=yt,
-                    z=np.zeros_like(xt),
-                    mode='lines',
-                    line=utcargs,
-                    showlegend=False,
-                    name='Trench',
-                    legendgroup='tc',
-                    hovertemplate='(%{x:.4f}, %{y:.4f})<extra>TR</extra>',
-                )
-            )
-
-        logger.debug('Add trenches beds 3D shapes to figure.')
-        tr = self._trenches[0]
-        for bd in self._beds:
-            xt, yt = bd.border
-            xt, yt, *_ = self.transform_points(xt, yt, np.zeros_like(xt, dtype=np.float64))
-
-            # Bed wall surface
-            x = np.array([xt, xt])
-            y = np.array([yt, yt])
-            z = tr.height * np.array([np.ones_like(xt) - 0.015, np.ones_like(xt)])
-            fig.add_trace(
-                go.Surface(
-                    x=x,
-                    y=y,
-                    z=z,
-                    colorscale=[[0, 'grey'], [1, 'grey']],
-                    showlegend=False,
-                    name='Trench',
-                    legendgroup='tc',
-                    hoverinfo='skip',
-                    showscale=False,
-                    opacity=0.6,
-                )
-            )
-            # Bed floor surface
-            if len(xt) % 2:
-                xt = np.append(xt, xt[0])
-                yt = np.append(yt, yt[0])
-
-            n = len(xt) // 2
-            v = np.linspace(0, 1, 10)
-            x_c1, x_c2 = xt[:n], xt[n:]
-            y_c1, y_c2 = yt[:n], yt[n:]
-
-            # Surface points (xs, ys, zs):
-            xs = np.outer(1 - v, x_c1) + np.outer(v, x_c2)
-            ys = np.outer(1 - v, y_c1) + np.outer(v, y_c2)
-            zs = tr.height * np.ones(xs.shape)
-            fig.add_trace(
-                go.Surface(
-                    x=xs,
-                    y=ys,
-                    z=zs,
-                    colorscale=[[0, 'grey'], [1, 'grey']],
-                    showlegend=False,
-                    name='Trench',
-                    legendgroup='tc',
-                    hoverinfo='skip',
-                    showscale=False,
-                )
-            )
-            # Bed perimeter points
-            fig.add_trace(
-                go.Scatter3d(
-                    x=xt,
-                    y=yt,
-                    z=tr.height * np.ones_like(xt),
-                    mode='lines',
-                    line=utcargs,
-                    showlegend=False,
-                    name='Trench',
-                    legendgroup='tc',
-                    hovertemplate='(%{x:.4f}, %{y:.4f})<extra>TR</extra>',
-                )
-            )
+        add_mesh(fig, [wall_mesh(*box) for box in boxes], 'Trench', 'tc', color='#90A4AE', opacity=0.4)
+        add_mesh(fig, [floor_mesh(border, z1) for border, _, z1 in boxes], 'Trench', 'tc', color='#78909C')
+        edges = [np.c_[border[:, :2], np.full(len(border), z)] for border, *zs in boxes for z in zs]
+        add_lines(fig, edges, 'Trench', 'tc', utcargs, label='TR', is_3d=True)
         return fig
 
 
@@ -1378,7 +1502,7 @@ class WaveguideWriter(Writer):
         fig = go.Figure()
         logger.debug('Update figure.')
         fig = self._plot3d_wg(fig=fig, show_shutter_close=show_shutter_close, style=style)
-        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        fig = plot3d_base_layer(fig, glass=self._get_glass_borders())  # Add glass, shift_origin and axis elements
         return fig
 
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
@@ -1507,50 +1631,17 @@ class WaveguideWriter(Writer):
         sc_args = {'dash': 'dot', 'color': '#0000FF', 'width': 0.5}
 
         logger.debug('Add waveguides to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for wg in listcast(flatten(self._obj_list)):
-            logger.debug('Add shutter open trace to figure.')
-            x_wg, y_wg, z_wg, _, s = wg.points
-            x, y, z = self.transform_points(x_wg, y_wg, z_wg)
-            xo = split_mask(x, s.astype(bool))
-            yo = split_mask(y, s.astype(bool))
-            zo = split_mask(z, s.astype(bool))
+            x, y, z, _, s = wg.points
+            paths = split_shutter(*self.transform_points(x, y, z), s)
+            opened.extend(paths[0])
+            closed.extend(paths[1])
 
-            # decide if first trace of this writer appears in legend
-            first = first_legend(fig, 'wg')
-            for xoo, yoo, zoo in zip(xo, yo, zo):
-                fig.add_trace(
-                    go.Scattergl(
-                        x=list(xoo),
-                        y=list(yoo),
-                        mode='lines',
-                        line=wg_args,
-                        customdata=zoo,
-                        hovertemplate='(%{x:.4f}, %{y:.4f}, %{customdata:.4f})<extra>WG</extra>',
-                        showlegend=first,
-                        name='Waveguides',
-                        legendgroup='wg',
-                    )
-                )
-                first = False
-            logger.debug('Add shutter close trace to figure.')
-            if show_shutter_close:
-                xc = split_mask(x, ~s.astype(bool))
-                yc = split_mask(y, ~s.astype(bool))
-                first = first_legend(fig, 'shutter_close')
-                for x, y in zip(xc, yc):
-                    fig.add_trace(
-                        go.Scattergl(
-                            x=x,
-                            y=y,
-                            mode='lines',
-                            line=sc_args,
-                            hoverinfo='none',
-                            showlegend=first,
-                            name='Close Shutter',
-                            legendgroup='shutter_close',
-                        )
-                    )
-                    first = False
+        add_lines(fig, opened, 'Waveguides', 'wg', wg_args, label='WG')
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args)
         return fig
 
     def _plot3d_wg(
@@ -1588,53 +1679,17 @@ class WaveguideWriter(Writer):
         sc_args = {'dash': 'dot', 'color': '#0000FF', 'width': 0.5}
 
         logger.debug('Add waveguides to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for wg in listcast(flatten(self._obj_list)):
-            x_wg, y_wg, z_wg, _, s = wg.points
-            x, y, z = self.transform_points(x_wg, y_wg, z_wg)
-            xo = split_mask(x, s.astype(bool))
-            yo = split_mask(y, s.astype(bool))
-            zo = split_mask(z, s.astype(bool))
-            logger.debug('Add shutter open trace.')
+            x, y, z, _, s = wg.points
+            paths = split_shutter(*self.transform_points(x, y, z), s)
+            opened.extend(paths[0])
+            closed.extend(paths[1])
 
-            first = first_legend(fig, 'wg')
-            for x, y, z in zip(xo, yo, zo):
-                fig.add_trace(
-                    go.Scatter3d(
-                        x=x,
-                        y=y,
-                        z=z,
-                        mode='lines',
-                        line=wg_args,
-                        hovertemplate='(%{x:.4f}, %{y:.4f}, %{z:.4f})<extra>WG</extra>',
-                        showlegend=first,
-                        name='Waveguides',
-                        legendgroup='wg',
-                    )
-                )
-                first = False
-
-            if show_shutter_close:
-                logger.debug('Add shutter close trace.')
-                xc = split_mask(x, ~s.astype(bool))
-                yc = split_mask(y, ~s.astype(bool))
-                zc = split_mask(z, ~s.astype(bool))
-
-                first = first_legend(fig, 'shutter_close')
-                for x, y, z in zip(xc, yc, zc):
-                    fig.add_trace(
-                        go.Scatter3d(
-                            x=x,
-                            y=y,
-                            z=z,
-                            mode='lines',
-                            line=sc_args,
-                            hoverinfo='none',
-                            showlegend=first,
-                            name='Close Shutter',
-                            legendgroup='shutter_close',
-                        )
-                    )
-                    first = False
+        add_lines(fig, opened, 'Waveguides', 'wg', wg_args, label='WG', is_3d=True)
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args, is_3d=True)
         return fig
 
 
@@ -1772,7 +1827,7 @@ class NasuWriter(Writer):
         fig = go.Figure()
         logger.debug('Update figure.')
         fig = self._plot3d_nwg(fig=fig, show_shutter_close=show_shutter_close, style=style)
-        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        fig = plot3d_base_layer(fig, glass=self._get_glass_borders())  # Add glass, shift_origin and axis elements
         return fig
 
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
@@ -1859,51 +1914,20 @@ class NasuWriter(Writer):
         wg_args = {**default_wgargs, **style}
         sc_args = {'dash': 'dot', 'color': '#0000ff', 'width': 0.5}
 
-        logger.debug('Add Nasu waveguides to figure.')
+        logger.debug('Add nasu waveguides to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for nwg in listcast(flatten(self._obj_list)):
+            coord_shift = np.array([*nwg.adj_scan_shift, 0, 0]).reshape(-1, 1)
             for shift in nwg.adj_scan_order:
-                dx, dy, dz = nwg.adj_scan_shift
-                coord_shift = np.array([dx, dy, dz, 0, 0]).reshape(-1, 1)
-                x_wg, y_wg, z_wg, _, s = nwg.points + shift * coord_shift
-                x, y, _ = self.transform_points(x_wg, y_wg, z_wg)
-                xo = split_mask(x, s.astype(bool))
-                yo = split_mask(y, s.astype(bool))
+                x, y, z, _, s = nwg.points + shift * coord_shift
+                paths = split_shutter(*self.transform_points(x, y, z), s)
+                opened.extend(paths[0])
+                closed.extend(paths[1])
 
-                # decide if first trace of this writer appears in legend
-                first = first_legend(fig, 'nasu_wg')
-                for xoo, yoo in zip(xo, yo):
-                    fig.add_trace(
-                        go.Scattergl(
-                            x=list(xoo),
-                            y=list(yoo),
-                            mode='lines',
-                            line=wg_args,
-                            showlegend=first,
-                            name='Nasu Waveguides',
-                            legendgroup='nasu_wg',
-                            hovertemplate='(%{x:.4f}, %{y:.4f})<extra>WG</extra>',
-                        )
-                    )
-                    first = False
-
-                if show_shutter_close:
-                    xc = split_mask(x, ~s.astype(bool))
-                    yc = split_mask(y, ~s.astype(bool))
-                    first = first_legend(fig, 'shutter_close')
-                    for x, y in zip(xc, yc):
-                        fig.add_trace(
-                            go.Scattergl(
-                                x=x,
-                                y=y,
-                                mode='lines',
-                                line=sc_args,
-                                hoverinfo='none',
-                                showlegend=first,
-                                name='Close Shutter',
-                                legendgroup='shutter_close',
-                            )
-                        )
-                        first = False
+        add_lines(fig, opened, 'Nasu Waveguides', 'nasu_wg', wg_args, label='WG')
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args)
         return fig
 
     def _plot3d_nwg(
@@ -1938,55 +1962,20 @@ class NasuWriter(Writer):
         wg_args = {**default_wgargs, **style}
         sc_args = {'dash': 'dot', 'color': '#0000ff', 'width': 0.5}
 
-        logger.debug('Add waveguides to figure.')
+        logger.debug('Add nasu waveguides to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for nwg in listcast(flatten(self._obj_list)):
+            coord_shift = np.array([*nwg.adj_scan_shift, 0, 0]).reshape(-1, 1)
             for shift in nwg.adj_scan_order:
-                dx, dy, dz = nwg.adj_scan_shift
-                coord_shift = np.array([dx, dy, dz, 0, 0]).reshape(-1, 1)
-                x_wg, y_wg, z_wg, _, s = nwg.points + shift * coord_shift
-                x, y, z = self.transform_points(x_wg, y_wg, z_wg)
-                xo = split_mask(x, s.astype(bool))
-                yo = split_mask(y, s.astype(bool))
-                zo = split_mask(z, s.astype(bool))
+                x, y, z, _, s = nwg.points + shift * coord_shift
+                paths = split_shutter(*self.transform_points(x, y, z), s)
+                opened.extend(paths[0])
+                closed.extend(paths[1])
 
-                first = first_legend(fig, 'nasu_wg')
-                for x, y, z in zip(xo, yo, zo):
-                    fig.add_trace(
-                        go.Scatter3d(
-                            x=x,
-                            y=y,
-                            z=z,
-                            mode='lines',
-                            line=wg_args,
-                            hovertemplate='(%{x:.4f}, %{y:.4f}, %{z:.4f})<extra>WG</extra>',
-                            showlegend=first,
-                            name='Nasu Waveguides',
-                            legendgroup='nasu_wg',
-                        )
-                    )
-                first = False
-
-                if show_shutter_close:
-                    xc = split_mask(x, ~s.astype(bool))
-                    yc = split_mask(y, ~s.astype(bool))
-                    zc = split_mask(z, ~s.astype(bool))
-
-                    first = first_legend(fig, 'shutter_close')
-                    for x, y, z in zip(xc, yc, zc):
-                        fig.add_trace(
-                            go.Scatter3d(
-                                x=x,
-                                y=y,
-                                z=z,
-                                mode='lines',
-                                line=sc_args,
-                                hoverinfo='none',
-                                showlegend=first,
-                                name='Close Shutter',
-                                legendgroup='shutter_close',
-                            )
-                        )
-                        first = False
+        add_lines(fig, opened, 'Nasu Waveguides', 'nasu_wg', wg_args, label='WG', is_3d=True)
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args, is_3d=True)
         return fig
 
 
@@ -2123,7 +2112,7 @@ class MarkerWriter(Writer):
         fig = go.Figure()
         logger.debug('Update figure.')
         fig = self._plot3d_mk(fig=fig, style=style)
-        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        fig = plot3d_base_layer(fig, glass=self._get_glass_borders())  # Add glass, shift_origin and axis elements
         return fig
 
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
@@ -2211,49 +2200,18 @@ class MarkerWriter(Writer):
         mk_args = {**default_mkargs, **style}
         sc_args = {'dash': 'dot', 'color': '#000000', 'width': 0.5}
 
-        logger.debug('Add marker trace to figure.')
+        logger.debug('Add marker to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for mk in self._obj_list:
-            x_mk, y_mk, z_mk, _, s = mk.points
-            x, y, z = self.transform_points(x_mk, y_mk, z_mk)
-            xo = split_mask(x, s.astype(bool))
-            yo = split_mask(y, s.astype(bool))
+            x, y, z, _, s = mk.points
+            paths = split_shutter(*self.transform_points(x, y, z), s)
+            opened.extend(paths[0])
+            closed.extend(paths[1])
 
-            first = first_legend(fig, 'mk')
-            for x, y in zip(xo, yo):
-                fig.add_trace(
-                    go.Scattergl(
-                        x=x,
-                        y=y,
-                        mode='lines',
-                        line=mk_args,
-                        showlegend=first,
-                        name='Marker',
-                        legendgroup='mk',
-                        hovertemplate='(%{x:.4f}, %{y:.4f})<extra>MK</extra>',
-                    )
-                )
-            first = False
-
-            logger.debug('Add shutter close trace to figure.')
-            if show_shutter_close:
-                xc = split_mask(x, ~s.astype(bool))
-                yc = split_mask(y, ~s.astype(bool))
-
-                first = first_legend(fig, 'shutter_close')
-                for x, y in zip(xc, yc):
-                    fig.add_trace(
-                        go.Scattergl(
-                            x=x,
-                            y=y,
-                            mode='lines',
-                            line=sc_args,
-                            hoverinfo='none',
-                            showlegend=first,
-                            name='Close Shutter',
-                            legendgroup='shutter_close',
-                        )
-                    )
-                first = False
+        add_lines(fig, opened, 'Marker', 'mk', mk_args, label='MK')
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args)
         return fig
 
     def _plot3d_mk(
@@ -2290,53 +2248,18 @@ class MarkerWriter(Writer):
         mk_args = {**default_mkargs, **style}
         sc_args = {'dash': 'dot', 'color': '#000000', 'width': 0.5}
 
-        logger.debug('Add marker trace to figure.')
+        logger.debug('Add marker to figure.')
+        opened: list[nparray] = []
+        closed: list[nparray] = []
         for mk in self._obj_list:
-            x_mk, y_mk, z_mk, _, s = mk.points
-            x, y, z = self.transform_points(x_mk, y_mk, z_mk)
-            xo = split_mask(x, s.astype(bool))
-            yo = split_mask(y, s.astype(bool))
-            zo = split_mask(z, s.astype(bool))
+            x, y, z, _, s = mk.points
+            paths = split_shutter(*self.transform_points(x, y, z), s)
+            opened.extend(paths[0])
+            closed.extend(paths[1])
 
-            first = first_legend(fig, 'mk')
-            for x, y, z in zip(xo, yo, zo):
-                fig.add_trace(
-                    go.Scatter3d(
-                        x=x,
-                        y=y,
-                        z=z,
-                        mode='lines',
-                        line=mk_args,
-                        hovertemplate='<extra>MK</extra>',
-                        showlegend=first,
-                        name='Marker',
-                        legendgroup='mk',
-                    )
-                )
-                first = False
-
-            if show_shutter_close:
-                logger.debug('Add shutter close trace.')
-                xc = split_mask(x, ~s.astype(bool))
-                yc = split_mask(y, ~s.astype(bool))
-                zc = split_mask(z, ~s.astype(bool))
-
-                first = first_legend(fig, 'shutter_close')
-                for x, y, z in zip(xc, yc, zc):
-                    fig.add_trace(
-                        go.Scatter3d(
-                            x=x,
-                            y=y,
-                            z=z,
-                            mode='lines',
-                            line=sc_args,
-                            hoverinfo='none',
-                            showlegend=first,
-                            name='Close Shutter',
-                            legendgroup='shutter_close',
-                        )
-                    )
-                    first = False
+        add_lines(fig, opened, 'Marker', 'mk', mk_args, label='MK', is_3d=True)
+        if show_shutter_close:
+            add_lines(fig, closed, 'Close Shutter', 'shutter_close', sc_args, is_3d=True)
         return fig
 
 
@@ -2473,7 +2396,7 @@ class PatchWriter(Writer):
         # If fig is None create a new figure from scratch
         logger.debug('Create figure.')
         fig = self._plot3d_patch(fig=go.Figure(), style=style)
-        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        fig = plot3d_base_layer(fig, glass=self._get_glass_borders())  # Add glass, shift_origin and axis elements
         return fig
 
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
@@ -2503,6 +2426,12 @@ class PatchWriter(Writer):
             ('Ground', 'ground', '#B87A58', [p for obj in self._obj_list for p in obj.grounds]),
         ]
 
+    def _outline(self, shape: geometry.Polygon) -> nparray:
+        """Border of a patch, with the transformations of the compiler."""
+        x, y = np.array(shape.exterior.coords).T
+        x, y, *_ = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
+        return outline(x, y)
+
     def _plot2d_patch(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
         """2D plot helper.
 
@@ -2526,24 +2455,22 @@ class PatchWriter(Writer):
 
         logger.debug('Add patches shapes to figure.')
         for name, group, color, shapes in self._patches():
+            if not shapes:
+                continue
             plargs = {**{'fillcolor': color, 'mode': 'none', 'hoverinfo': 'none'}, **style}
-            first = first_legend(fig, group)
-            for shape in shapes:
-                x, y = np.array(shape.exterior.coords).T
-                x, y, *_ = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
-                fig.add_trace(
-                    go.Scattergl(
-                        x=x,
-                        y=y,
-                        fill='toself',
-                        **plargs,
-                        hovertemplate='(%{x:.4f}, %{y:.4f})<extra>PL</extra>',
-                        showlegend=first,
-                        name=name,
-                        legendgroup=group,
-                    )
+            x, y, _ = join_segments([self._outline(shape) for shape in shapes])
+            fig.add_trace(
+                go.Scattergl(
+                    x=x,
+                    y=y,
+                    fill='toself',
+                    **plargs,
+                    hovertemplate='(%{x:.4f}, %{y:.4f})<extra>PL</extra>',
+                    showlegend=first_legend(fig, group),
+                    name=name,
+                    legendgroup=group,
                 )
-                first = False
+            )
         return fig
 
     def _plot3d_patch(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
@@ -2570,24 +2497,7 @@ class PatchWriter(Writer):
         logger.debug('Add patches borders to figure.')
         for name, group, color, shapes in self._patches():
             plargs = {**{'color': color, 'width': 2.0}, **style}
-            first = first_legend(fig, group)
-            for shape in shapes:
-                x, y = np.array(shape.exterior.coords).T
-                x, y, z = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
-                fig.add_trace(
-                    go.Scatter3d(
-                        x=x,
-                        y=y,
-                        z=z,
-                        mode='lines',
-                        line=plargs,
-                        hoverinfo='none',
-                        showlegend=first,
-                        name=name,
-                        legendgroup=group,
-                    )
-                )
-                first = False
+            add_lines(fig, [self._outline(shape) for shape in shapes], name, group, plargs, is_3d=True)
         return fig
 
 
@@ -2736,11 +2646,12 @@ class GDSWriter:
 
     def _laser_lines(self, obj: Waveguide | NasuWaveguide | Marker, width: float = 0.004) -> list[Any]:
         """Shapes of the lines written by the laser with open shutter, just the part inside the sample."""
-        x, y, _, _, s = obj.points
+        x, y, z, _, s = obj.points
+        opened, _ = split_shutter(x, y, z, s)
         sample = geometry.box(0, 0, self._compiler.xsample, self._compiler.ysample)
         lines = []
-        for xs, ys in zip(split_mask(x, s.astype(bool)), split_mask(y, s.astype(bool))):
-            points = list(dict.fromkeys(zip(xs.tolist(), ys.tolist())))
+        for segment in opened:
+            points = list(dict.fromkeys((xs, ys) for xs, ys, _ in segment.tolist()))
             if len(points) > 1:
                 line = geometry.LineString(points).simplify(1e-5).buffer(width / 2, cap_style='flat')
                 lines.append(line.intersection(sample))
