@@ -12,6 +12,7 @@ from femto.helpers import lookahead
 from femto.helpers import nest_level
 from femto.helpers import pairwise
 from femto.helpers import remove_repeated_coordinates
+from femto.helpers import repeat_shutter_points
 from femto.helpers import sign
 from femto.helpers import split_mask
 from femto.helpers import swap
@@ -286,3 +287,15 @@ def test_walklevel() -> None:
     wk_gen = os.walk(root)
     all(a == b for a, b in zip(wl_gen, wk_gen))
     assert next(wk_gen)  # wl_gen is exhaused but the wk_gen not, we can explore other levels
+
+
+def test_repeat_shutter_points() -> None:
+    # x, y, z, speed, shutter
+    points = np.array([[0, 0, 3, 6, 6, 8], [0] * 6, [0] * 6, [1, 1, 2, 3, 3, 4], [0, 1, 1, 0, 1, 1]])
+    out = repeat_shutter_points(points)
+    np.testing.assert_array_equal(out[0], [0, 0, 3, 3, 6, 6, 8])
+    np.testing.assert_array_equal(out[3], [1, 1, 2, 2, 3, 3, 4])
+    np.testing.assert_array_equal(out[4], [0, 1, 1, 0, 0, 1, 1])
+    # Nothing to add
+    np.testing.assert_array_equal(repeat_shutter_points(out), out)
+    assert repeat_shutter_points(np.array([])).size == 0

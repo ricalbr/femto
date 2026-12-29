@@ -360,12 +360,18 @@ def test_writer_add(gc_param, pl) -> None:
 
 def test_writer_plot(gc_param, pl) -> None:
     wr = PatchWriter(gc_param, objects=pl)
-    num = len(pl.heaters + pl.contacts + pl.grounds + pl.marks)
+    shapes = {'Heater': pl.heaters, 'Contact': pl.contacts + pl.marks, 'Ground': pl.grounds}
     for plot in (wr.plot2d, wr.plot3d):
-        assert len(plot().data) == num + 2
         fig = plot()
+        # One trace for each type of patch, with the shapes separated by NaN values
+        for name, polygons in shapes.items():
+            (trace,) = (t for t in fig.data if t.name == name)
+            assert np.isnan(trace.x).sum() == len(polygons) - 1
+            assert np.nanmin(trace.x) == pytest.approx(min(p.bounds[0] for p in polygons), abs=1e-3)
+            assert np.nanmax(trace.y) == pytest.approx(max(p.bounds[3] for p in polygons), abs=1e-3)
+        num = len(fig.data)
         assert plot(fig=fig) is fig
-        assert len(fig.data) == 2 * num + 2
+        assert len(fig.data) == num + len(shapes)
 
 
 def test_writer_pgm(gc_param, pl, tmp_path) -> None:

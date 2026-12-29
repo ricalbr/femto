@@ -4,6 +4,7 @@ import pathlib
 from contextlib import nullcontext as does_not_raise
 from pathlib import Path
 
+import numpy as np
 import pytest
 from femto.curves import sin
 from femto.helpers import delete_folder
@@ -13,11 +14,15 @@ from femto.marker import Marker
 from femto.trench import TrenchColumn
 from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
+from femto.writer import floor_mesh
 from femto.writer import MarkerWriter
 from femto.writer import NasuWriter
+from femto.writer import outline
 from femto.writer import TrenchWriter
+from femto.writer import wall_mesh
 from femto.writer import WaveguideWriter
 from femto.writer import Writer
+from shapely import geometry
 
 
 @pytest.fixture
@@ -946,3 +951,25 @@ def test_marker_writer_pgm_empty(gc_param, list_mk) -> None:
 
     assert mwr._export_path.is_dir()
     assert not (mwr._export_path / fp).is_file()
+
+
+@pytest.mark.parametrize(
+    'polygon',
+    [
+        geometry.box(0, 0, 1, 0.05),
+        geometry.box(0, 0, 1, 0.05).buffer(0.01),
+        geometry.LineString([(0, 0), (1, 0), (1.5, 0.1), (2.5, 0.1)]).buffer(0.02),  # concave
+    ],
+)
+def test_trench_meshes(polygon) -> None:
+    border = outline(*polygon.exterior.coords.xy)
+    assert len(border) <= len(polygon.exterior.coords)
+
+    def area(vertices, triangles):
+        a, b, c = (vertices[triangles[:, i]] for i in range(3))
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+
+    floor = floor_mesh(border, 0.3)
+    assert np.all(floor[0][:, 2] == 0.3)
+    assert area(*floor) == pytest.approx(polygon.area, rel=1e-2)
+    assert area(*wall_mesh(border, 0, 0.3)) == pytest.approx(0.3 * polygon.length, rel=1e-2)

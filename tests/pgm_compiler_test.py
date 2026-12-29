@@ -14,6 +14,7 @@ from femto.helpers import listcast
 from femto.pgmcompiler import farcall
 from femto.pgmcompiler import PGMCompiler
 from femto.pgmcompiler import sample_warp
+from femto.waveguide import Waveguide
 
 
 @pytest.fixture
@@ -1427,6 +1428,48 @@ def test_write(param, pts, expected) -> None:
 
     G.write(np.array(pts))
     assert G._instructions == expected
+
+
+def _written_moves(G) -> list[tuple[str, bool]]:
+    """Movements of the G-Code, with the state of the shutter."""
+    moves, shutter = [], False
+    for line in G._instructions:
+        if line.startswith('PSOCONTROL'):
+            shutter = line.split()[-1] == 'ON'
+        elif line.startswith('G1'):
+            moves.append((line.split()[1], shutter))
+    return moves
+
+
+@pytest.mark.parametrize('minimal', [False, True])
+def test_write_shutter_change(param, minimal) -> None:
+    # The shutter changes without repeating the point, no movement is lost
+    G = PGMCompiler(**{**param, 'minimal_gcode': minimal, 'rotation_angle': 0, 'shift_origin': (0, 0)})
+    wg = Waveguide(samplesize=(25, 3))
+    wg.start([0, 0, 0.035]).linear([3, 0, 0]).linear([3, 0, 0], shutter=0).linear([4, 0, 0]).end()
+    G.write(wg.points)
+    exp = [(0, False), (3, True), (6, False), (10, True), (0, False)]
+    x = [G.transform_points(np.array([xi]), np.zeros(1), np.array([0.035]))[0][0] for xi, _ in exp]
+    assert _written_moves(G) == [(f'X{xi:.6f}', state) for xi, (_, state) in zip(x, exp)]
+
+
+@pytest.mark.parametrize('shutter', ['ON', 'OFF'])
+@pytest.mark.parametrize('state', [0, 1])
+def test_write_first_point(param, shutter, state) -> None:
+    # The first point is not lost, and it is not reached by opening the shutter
+    G = PGMCompiler(**param)
+    G.shutter(shutter)
+    G.write(np.array([[1, 2], [0, 0], [0, 0], [5, 5], [state, state]], dtype=float))
+    # With the shutter already open there is no need to close it
+    exp = [shutter == 'ON', True] if state else [False, False]
+    assert [s for _, s in _written_moves(G)] == exp
+
+
+def test_write_minimal_speed(param) -> None:
+    # The speed changes in the same point of the shutter
+    G = PGMCompiler(**{**param, 'minimal_gcode': True})
+    G.write(np.array([[0, 0, 1], [0, 0, 0], [0, 0, 0], [5, 20, 20], [0, 1, 1]], dtype=float))
+    assert [line.split()[-1] for line in G._instructions if line.startswith('G1')] == ['F5.000000', 'F20.000000']
 
 
 @pytest.mark.parametrize(

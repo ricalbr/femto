@@ -829,15 +829,71 @@ def test_plot_shutter_button(device, method, layer) -> None:
 
     getattr(device, method)(show=False)
     closed = tuple(i for i, trace in enumerate(device.fig.data) if trace.name == 'Close Shutter')
-    (button,) = (b for menu in device.fig.layout.updatemenus for b in menu.buttons if b.label == 'Close Shutter')
+    (button,) = (b for menu in device.fig.layout.updatemenus for b in menu.buttons if b.label.strip() == 'Close Shutter')
     assert closed
     assert button.args == ({'mode': 'lines'}, closed)
     assert button.args2 == ({'mode': 'none'}, closed)
     assert not any(device.fig.data[i].showlegend for i in closed)
 
     getattr(device, method)(show=False, show_shutter_close=False)
-    labels = [b.label for menu in device.fig.layout.updatemenus for b in menu.buttons]
+    labels = [b.label.strip() for menu in device.fig.layout.updatemenus for b in menu.buttons]
     assert 'Close Shutter' not in labels
+
+
+@pytest.mark.parametrize('method', ['plot2d', 'plot3d'])
+def test_plot_shutter_path(device, method) -> None:
+    wg = Waveguide()
+    wg.start([0, 1, 0.035]).linear([5, 0, 0]).end()
+    device.add(wg)
+    getattr(device, method)(show=False)
+    (opened,) = (t for t in device.fig.data if t.name == 'Waveguides')
+    (closed,) = (t for t in device.fig.data if t.name == 'Close Shutter')
+    x0 = device._param['shift_origin'][0]
+    np.testing.assert_allclose(np.add(opened.x, x0), [0, 5], atol=1e-9)
+    np.testing.assert_allclose(np.add(closed.x, x0), [0, np.nan, 5, 0], atol=1e-9)
+
+
+@pytest.mark.parametrize('method', ['plot2d', 'plot3d'])
+def test_plot_number_of_traces(device, list_wg, list_mk, list_tcol, method) -> None:
+    # The number of traces does not depend on the number of objects
+    device.add([list_wg, list_mk, list_tcol])
+    getattr(device, method)(show=False)
+    num = len(device.fig.data)
+    device.add([list_wg, list_mk, list_tcol])
+    getattr(device, method)(show=False)
+    assert len(device.fig.data) == num
+
+
+@pytest.mark.parametrize(
+    'method, exp',
+    [
+        ('plot2d', ['Flip X', 'Flip Y', 'Equal Aspect Ratio', 'Close Shutter']),
+        ('plot3d', ['3D View', 'Side View', 'Top View', 'Bottom View', 'Zoom To Circuit', 'Close Shutter']),
+    ],
+)
+def test_plot_buttons(chip, method, exp) -> None:
+    getattr(chip, method)(show=False)
+    menus = chip.fig.layout.updatemenus
+    assert [menu.buttons[0].label.strip() for menu in menus] == exp
+    # Below the plot, with the same width and without overlaps
+    assert {(menu.x, menu.y, menu.yanchor, len(menu.buttons[0].label)) for menu in menus} == {(1, 0, 'top', 20)}
+    assert len({(menu.pad.r, menu.pad.t) for menu in menus}) == len(menus)
+
+
+def test_plot_html_buttons(chip, tmp_path) -> None:
+    chip.plot2d(show=False)
+    chip.save(tmp_path / 'scheme.html')
+    html = (tmp_path / 'scheme.html').read_text(encoding='utf-8')
+    assert 'femto-buttons' in html
+    assert "getElementById('{plot_id}')" not in html
+
+
+@pytest.mark.parametrize('method', ['plot2d', 'plot3d'])
+def test_plot_titles(device, list_wg, method) -> None:
+    device.add(list_wg, layer='my waveguides')
+    getattr(device, method)(show=False)
+    title = next(t.legendgrouptitle.text for t in device.fig.data if t.name == 'Waveguides')
+    assert title == '<b>My-Waveguides</b>'
 
 
 def _screen_directions(camera) -> tuple[float, float]:
