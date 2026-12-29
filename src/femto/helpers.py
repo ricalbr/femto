@@ -225,6 +225,43 @@ def remove_repeated_coordinates(array: npt.NDArray[np.float64]) -> npt.NDArray[n
 
 
 # Filtering adjacent identical points from a list of arrays.
+def path_curvature(points: npt.NDArray[np.float64]) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Arc-length and curvature vector of a sampled path.
+
+    The curvature at each point is the change of direction between the two segments that meet there, divided by their
+    mean length. The result does not depend on how the points are distributed along the path. The curvature is not
+    defined at the ends of the path, where the value of the adjacent point is used.
+
+    Parameters
+    ----------
+    points: numpy.ndarray
+        Coordinates of the path, one point for each row.
+
+    Returns
+    -------
+    tuple(numpy.ndarray, numpy.ndarray)
+        Arc-length, starting from 0, and curvature vector for each point of the path.
+    """
+    points = np.asarray(points, dtype=np.float64)
+    if len(points) < 3:
+        steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
+        return np.concatenate([[0.0], np.cumsum(steps)])[: len(points)], np.zeros_like(points)
+
+    # Repeated points have no direction: skip them, and give them the value of the point they repeat
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(points, axis=0), axis=1) > 1e-12])
+    index = np.cumsum(keep) - 1
+    segments = np.diff(points[keep], axis=0)
+    lengths = np.linalg.norm(segments, axis=1)
+
+    s = np.concatenate([[0.0], np.cumsum(lengths)])
+    k = np.zeros((len(s), points.shape[1]))
+    if len(s) > 2:
+        tangents = segments / lengths[:, np.newaxis]
+        k[1:-1] = 2 * np.diff(tangents, axis=0) / (lengths[1:] + lengths[:-1])[:, np.newaxis]
+        k[0], k[-1] = k[1], k[-2]
+    return s[index], k[index]
+
+
 def unique_filter(arrays: list[npt.NDArray[np.float64]]) -> npt.NDArray[np.float64]:
     """Remove duplicate subsequent points.
 

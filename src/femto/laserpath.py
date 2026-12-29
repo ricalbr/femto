@@ -10,6 +10,7 @@ import dill
 import numpy as np
 import numpy.typing as npt
 from femto import logger
+from femto.helpers import path_curvature
 from femto.helpers import unique_filter
 
 # Define array type
@@ -424,45 +425,26 @@ class LaserPath:
     def curvature(self) -> tuple[nparray, nparray]:
         """Curvature.
 
-        The curvature vector, denoted as k, is a vector that points in the direction of the center of curvature of a
-        curve in three-dimensional space. Its components are related to the curvature of the curve along each of the
-        coordinate axes.
+        The curvature vector is the derivative of the unit tangent vector with respect to the arc-length. It points
+        towards the center of curvature and its magnitude is the inverse of the curvature radius. It is computed for
+        the points written with open shutter.
 
-        In more detail, let's say the curvature vector is given by k = (kx, ky, kz). Here's what each component
-        signifies:
-
-        - kx: the component of the curvature along the x-axis.
-        - ky: the component of the curvature along the y-axis (same as a flat, 2D, curve).
-        - kz: the component of the curvature along the z-axis.
-
-        So, each component of the curvature vector indicates the curvature of the curve in the corresponding plane
-        formed by two of the three coordinate axes. The sign of each component also indicates the direction of
-        curvature along that axis: positive values indicate a leftward curvature, and negative values indicate a
-        rightward curvature.
-        Note this curvature is numerically computed so areas where the curvature jumps instantaneously (such as
-        between an arc and a straight segment) will be slightly interpolated, and sudden changes in point density
-        along the curve can cause discontinuities.
+        Note that the curvature is computed numerically from the points of the path. Where it changes abruptly, such
+        as between an arc and a straight segment, or where two segments meet at an angle, the value is averaged over
+        the two segments that meet at that point.
 
         Returns
         -------
         s: np.ndarray[N]
-            The arc-length of the path.
-        k: np.ndarray[3][N]
-            The curvature of the path.
+            The arc-length of the path [mm].
+        k: np.ndarray[N, 3]
+            The (`x`, `y`, `z`) components of the curvature vector of the path [1/mm].
+
+        See Also
+        --------
+        femto.helpers.path_curvature : Arc-length and curvature vector of a sampled path.
         """
-        points = np.array(self.path3d).T
-
-        ds = np.sqrt(np.sum(np.gradient(points, axis=0) ** 2, axis=1))
-        s = np.cumsum(ds)
-
-        T_vector = np.gradient(points, axis=0)
-        norm_T = np.linalg.norm(T_vector, axis=1)
-        unit_T = T_vector / norm_T[:, np.newaxis]
-
-        # Compute the derivative of the unit tangent vector with respect to arc length
-        dT_ds = np.gradient(unit_T, axis=0)
-        k = dT_ds / norm_T[:, np.newaxis]
-        return s, k
+        return path_curvature(np.array(self.path3d).T)
 
     @property
     def curvature_radius(self) -> nparray:
