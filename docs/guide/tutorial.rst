@@ -232,6 +232,10 @@ Organize components into logical layers:
 and ``xlsx()``. In the plot, click on the legend to show or hide a layer, and on
 the ``Close Shutter`` button to show or hide the path written with the shutter closed.
 
+The buttons of the 2D plot flip the axes and set an equal aspect ratio. In the 3D plot, drag to rotate the chip, scroll to
+zoom, and use the buttons to move to the top, bottom or side view. ``Zoom To Circuit`` shows only the region with
+waveguides and trenches.
+
 .. code-block:: python
 
    circuit.off('markers')               # turn off one or more layers
