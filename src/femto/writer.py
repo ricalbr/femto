@@ -437,7 +437,9 @@ def add_buttons(fig: go.Figure, buttons: list[dict[str, Any]], active: int = -1,
                 xanchor='right',
                 y=0.0,
                 yanchor='top',
-                pad=dict(r=BUTTON_STEP[0] * (len(menus) // BUTTON_ROWS), t=70 + BUTTON_STEP[1] * (len(menus) % BUTTON_ROWS)),
+                pad=dict(
+                    r=BUTTON_STEP[0] * (len(menus) // BUTTON_ROWS), t=70 + BUTTON_STEP[1] * (len(menus) % BUTTON_ROWS)
+                ),
                 bgcolor='#CFD8DC',
                 bordercolor='#546E7A',
                 borderwidth=1.5,

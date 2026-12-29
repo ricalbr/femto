@@ -27,7 +27,10 @@ def values() -> list[list[float]]:
     return dx, dy, dz
 
 
-@pytest.mark.parametrize('fx', [sin, spline, arctan, rad, abv, euler_S2, euler_S4, sine_curvature, flat_sine, septic, tapered_arc, joined_arc])
+@pytest.mark.parametrize(
+    'fx',
+    [sin, spline, arctan, rad, abv, euler_S2, euler_S4, sine_curvature, flat_sine, septic, tapered_arc, joined_arc],
+)
 def test_curves(fx, values):
     disp_x, disp_y, disp_z = values
 

@@ -829,7 +829,9 @@ def test_plot_shutter_button(device, method, layer) -> None:
 
     getattr(device, method)(show=False)
     closed = tuple(i for i, trace in enumerate(device.fig.data) if trace.name == 'Close Shutter')
-    (button,) = (b for menu in device.fig.layout.updatemenus for b in menu.buttons if b.label.strip() == 'Close Shutter')
+    (button,) = (
+        b for menu in device.fig.layout.updatemenus for b in menu.buttons if b.label.strip() == 'Close Shutter'
+    )
     assert closed
     assert button.args == ({'mode': 'lines'}, closed)
     assert button.args2 == ({'mode': 'none'}, closed)
