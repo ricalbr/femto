@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Callable
 
 import numpy as np
 import numpy.typing as npt
 import scipy.integrate as integrate
+from femto.helpers import path_curvature
+from scipy import optimize
 from scipy import special
 from scipy.interpolate import BPoly
 
@@ -266,6 +269,275 @@ def circ(dy: float, dz: float, num_points: int, radius: float, **kwargs: Any | N
     z = np.linspace(0, dz, x.size)
 
     return x, np.sign(dy) * y, z
+
+
+def _integrate_curvature(k: nparray, num_points: int) -> nparray:
+    """Integrate twice (trapezoidal rule) a curvature profile, and normalize the result to a unit displacement."""
+    slope = np.concatenate([[0.0], np.cumsum(k[1:] + k[:-1])])
+    profile = np.concatenate([[0.0], np.cumsum(slope[1:] + slope[:-1])])
+    return np.interp(np.linspace(0, 1, num_points), np.linspace(0, 1, k.size), profile / profile[-1])
+
+
+def sine_curvature(dx: float, dy: float, dz: float, num_points: int, **kwargs: Any | None) -> ptarray:
+    """S-bend with sinusoidal curvature.
+
+    The curvature is a full period of a sine: it is zero at both ends and at the inflection point, so there are no
+    curvature jumps when the bend is joined to straight segments. For small slopes, the minimum curvature radius is
+    ``dx**2 / (2 * pi * dy)``.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the curve.
+    """
+    u = np.linspace(0, 1, num_points)
+    profile = u - np.sin(2 * np.pi * u) / (2 * np.pi)
+    return dx * u, dy * profile, dz * profile
+
+
+def flat_sine(
+    dx: float,
+    dy: float,
+    dz: float,
+    num_points: int,
+    harmonic: float = 0.2,
+    **kwargs: Any | None,
+) -> ptarray:
+    """S-bend with flattened sinusoidal curvature.
+
+    A third harmonic flattens the peaks of the curvature of ``sine_curvature``, so that the bend is shorter for the same
+    minimum radius. The curvature is still zero at both ends and at the inflection point. For small slopes and with the
+    default value of ``harmonic``, the minimum curvature radius is ``dx**2 / (5.13 * dy)``.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+    harmonic: float, optional
+        Amplitude of the third harmonic relative to the fundamental, in the interval [0, 1/3]. With 0 the curve is
+        equal to ``sine_curvature``. The default value is 0.2, which gives the shortest bend.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the curve.
+    """
+    if not 0 <= harmonic <= 1 / 3:
+        raise ValueError(f'harmonic should be in the interval [0, 1/3]. Given {harmonic}.')
+
+    u = np.linspace(0, 1, num_points)
+    ripple = np.sin(2 * np.pi * u) / (2 * np.pi) + harmonic * np.sin(6 * np.pi * u) / (18 * np.pi)
+    profile = u - ripple / (1 + harmonic / 3)
+    return dx * u, dy * profile, dz * profile
+
+
+def septic(dx: float, dy: float, dz: float, num_points: int, **kwargs: Any | None) -> ptarray:
+    """S-bend with a 7th-order polynomial profile.
+
+    Slope, curvature and rate of change of the curvature are all zero at both ends. For small slopes, the minimum
+    curvature radius is ``dx**2 / (7.51 * dy)``.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the curve.
+    """
+    u = np.linspace(0, 1, num_points)
+    profile = u**4 * (35 - 84 * u + 70 * u**2 - 20 * u**3)
+    return dx * u, dy * profile, dz * profile
+
+
+def tapered_arc(
+    dx: float,
+    dy: float,
+    dz: float,
+    num_points: int,
+    ramp: float = 0.5,
+    smooth: bool = True,
+    **kwargs: Any | None,
+) -> ptarray:
+    """S-bend made of two arcs with gradual curvature transitions.
+
+    Each half of the bend ramps the curvature up from zero, keeps it constant and ramps it down to zero. For small
+    slopes, the minimum curvature radius is ``dx**2 * (2 - ramp) / (8 * dy)``.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+    ramp: float, optional
+        Fraction of each half of the bend used by the curvature ramps, in the interval (0, 1]. Small values approach
+        the circular S-bend, with 1 there is no section with constant curvature. The default value is 0.5.
+    smooth: bool, optional
+        If ``True`` the ramps are raised cosines, otherwise they are linear (partial Euler bend). The default value is
+        ``True``.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the curve.
+    """
+    if not 0 < ramp <= 1:
+        raise ValueError(f'ramp should be in the interval (0, 1]. Given {ramp}.')
+
+    # Curvature profile on a fine grid, independent of the number of points of the curve
+    t = np.linspace(0, 1, 20001)
+    half = 2 * np.minimum(t, 1 - t)
+    k = np.clip(2 * np.minimum(half, 1 - half) / ramp, 0, 1)
+    if smooth:
+        k = np.sin(np.pi / 2 * k) ** 2
+    k = np.where(t <= 0.5, k, -k)
+
+    profile = _integrate_curvature(k, num_points)
+    return dx * np.linspace(0, 1, num_points), dy * profile, dz * profile
+
+
+def joined_arc(
+    dx: float,
+    dy: float,
+    dz: float,
+    num_points: int,
+    ramp: float = 0.5,
+    ramp_start: bool = True,
+    ramp_end: bool = False,
+    **kwargs: Any | None,
+) -> ptarray:
+    """S-bend to be joined to other bends without curvature jumps.
+
+    The curvature is ramped only at the ends that meet a straight segment. The other ends are kept at full curvature,
+    to be joined directly to another bend that turns in the same direction, such as the second bend of a coupler with
+    zero interaction length. This makes the S-bend shorter than ``tapered_arc``.
+
+    The curvature is continuous at the joint only if the two bends have the same minimum radius. Use ``sbend_dx`` to
+    compute the length of each of them.
+
+    Parameters
+    ----------
+    dx: float
+        x-displacement of the curve [mm].
+    dy: float
+        y-displacement of the curve [mm].
+    dz: float
+        z-displacement of the curve [mm].
+    num_points: int
+        Number of points in the curve.
+    ramp: float, optional
+        Length of the curvature transitions, in the interval (0, 1]. The ramps at the ends are ``ramp * dx / 4`` long,
+        the inversion of the curvature at the inflection point is ``ramp * dx / 2`` long. The default value is 0.5.
+    ramp_start: bool, optional
+        Flag to ramp the curvature from zero at the start of the bend. The default value is ``True``.
+    ramp_end: bool, optional
+        Flag to ramp the curvature to zero at the end of the bend. The default value is ``False``.
+
+    Returns
+    -------
+    tuple
+        (x, y, z) coordinates of the curve.
+    """
+    if not 0 < ramp <= 1:
+        raise ValueError(f'ramp should be in the interval (0, 1]. Given {ramp}.')
+
+    t = np.linspace(0, 1, 20001)
+
+    def step(v: nparray) -> nparray:
+        return np.asarray(np.sin(np.pi / 2 * np.clip(v, 0, 1)) ** 2)
+
+    def curvature(inflection: float) -> nparray:
+        k = 1 - 2 * step((t - inflection) / (ramp / 2) + 0.5)
+        if ramp_start:
+            k = k * step(t / (ramp / 4))
+        if ramp_end:
+            k = k * step((1 - t) / (ramp / 4))
+        return k
+
+    # Place the inflection point such that the two ends of the bend are parallel
+    inflection = optimize.brentq(lambda v: np.sum(curvature(v)[1:] + curvature(v)[:-1]), 0.25, 0.75)
+    profile = _integrate_curvature(curvature(inflection), num_points)
+    return dx * np.linspace(0, 1, num_points), dy * profile, dz * profile
+
+
+def sbend_dx(
+    fx: Callable[..., ptarray],
+    dy: float,
+    radius: float,
+    dz: float = 0.0,
+    **kwargs: Any | None,
+) -> float:
+    """Length of an S-bend with a given minimum curvature radius.
+
+    Compute the `x`-displacement for which the tightest point of the ``fx`` profile has a curvature radius equal to
+    ``radius``. The result can be used as the ``disp_x`` argument of the ``Waveguide`` methods.
+
+    Parameters
+    ----------
+    fx: Callable
+        Function that returns a triple of (`x`, `y`, `z`) coordinates describing the profile of the S-bend.
+    dy: float
+        y-displacement of the S-bend [mm].
+    radius: float
+        Minimum curvature radius [mm].
+    dz: float, optional
+        z-displacement of the S-bend [mm]. The default value is 0.0.
+    kwargs: optional
+        Additional arguments for the `fx` function.
+
+    Returns
+    -------
+    float
+        `x`-displacement of the S-bend [mm].
+    """
+    if radius <= 0:
+        raise ValueError(f'Radius should be a positive value. Given {radius}.')
+    disp = float(np.hypot(dy, dz))
+    if disp == 0:
+        raise ValueError('The displacement of the S-bend is zero.')
+    if disp >= 4 * radius:
+        raise ValueError(f'Displacement {disp} is too large for a S-bend of radius {radius}.')
+
+    # Start from the circular S-bend. The curvature scales as 1/dx**2, few iterations are enough to converge.
+    dx = float(np.sqrt(4 * radius * disp - disp**2))
+    for _ in range(50):
+        points = np.stack(fx(dx=dx, dy=dy, dz=dz, num_points=2001, **dict(kwargs, radius=radius)), axis=1)
+        curvature = np.linalg.norm(path_curvature(points)[1], axis=1)
+        ratio = float(radius * curvature.max())
+        if abs(ratio - 1) < 1e-3:
+            return dx
+        dx *= np.sqrt(ratio)
+    raise ValueError(f'Cannot find an x-displacement with minimum radius {radius} for the given curve.')
 
 
 def series(curve: ptarray, n: int) -> ptarray:
