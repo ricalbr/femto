@@ -598,11 +598,11 @@ class LaserPath:
 
     def add_path(
         self,
-        x: nparray,
-        y: nparray,
-        z: nparray,
-        f: nparray,
-        s: nparray,
+        x: npt.NDArray[Any],
+        y: npt.NDArray[Any],
+        z: npt.NDArray[Any],
+        f: npt.NDArray[Any],
+        s: npt.NDArray[Any],
     ) -> None:
         """Appends the given arrays to the end of the existing coordinates.
 
