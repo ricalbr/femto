@@ -55,7 +55,8 @@ class Marker(LaserPath):
         list[geometry.Polygon]
             List of polygons. The list is empty for markers that are not used for alignment.
         """
-        return self._mask
+        # Markers exported with previous versions do not have a mask
+        return getattr(self, '_mask', [])
 
     def cross(self, position: list[float], lx: float | None = None, ly: float | None = None) -> None:
         """Cross marker.

@@ -29,7 +29,19 @@ from shapely import geometry
 nparray = npt.NDArray[np.float64]
 
 
-def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float) -> go.Figure:
+def _check_view(view: str, angle: int = 0) -> None:
+    """Check the parameters used to define the view of the chip."""
+    if view not in ('top', 'bottom'):
+        logger.error(f'The view must be either "top" or "bottom". Given {view}.')
+        raise ValueError(f'The view must be either "top" or "bottom". Given {view}.')
+    if angle not in (0, 180):
+        logger.error(f'The angle must be either 0 or 180. Given {angle}.')
+        raise ValueError(f'The angle must be either 0 or 180. Given {angle}.')
+
+
+def plot2d_base_layer(
+    fig: go.Figure, x0: float, y0: float, x1: float, y1: float, view: str = 'top', angle: int = 0
+) -> go.Figure:
     """2D plot base layer.
 
     Helper function that updates a 2D plot by adding the rectangle representing the sample glass, the `(0, 0)`
@@ -47,12 +59,17 @@ def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float
         x-coordinate of the upper-right corner of the glass rectangle.
     y1 : float
         y-coordinate of the upper-right corner of the glass rectangle.
+    view : str, optional
+        Side of the chip, either ``top`` or ``bottom``. The default value is ``top``.
+    angle : int, optional
+        Rotation of the view, either 0 or 180 degrees. The default value is 0.
 
     Returns
     -------
     go.Figure
         Input figure updated with sample glass shape, shift_origin point and axes.
     """
+    _check_view(view, angle)
 
     # GLASS
     logger.debug('Add glass shape.')
@@ -141,6 +158,23 @@ def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float
         )
     )
 
+    # Set the view by reversing the axes, in this way the coordinates of the objects do not change
+    logger.debug(f'Set {view} view, rotated by {angle} degrees.')
+    buttons = [
+        dict(
+            label='Equal Aspect Ratio',
+            method='relayout',
+            args=[{'yaxis.scaleanchor': 'x', 'yaxis.scaleratio': 1}],
+            args2=[{'yaxis.scaleanchor': None}],
+        )
+    ]
+    for axis, reverse in (('xaxis', angle == 180), ('yaxis', (view == 'bottom') != (angle == 180))):
+        fig.update_layout({axis: dict(autorange='reversed' if reverse else True)})
+        # The range must be cleared, otherwise a reversed axis stays reversed
+        args = [[{f'{axis}.range': None, f'{axis}.autorange': value}] for value in ('reversed', True)]
+        flip, restore = reversed(args) if reverse else args
+        buttons.append(dict(label=f'Flip {axis[0]}', method='relayout', args=flip, args2=restore))
+
     fig.update_layout(
         margin=dict(b=110),
         legend=dict(
@@ -153,34 +187,29 @@ def plot2d_base_layer(fig: go.Figure, x0: float, y0: float, x1: float, y1: float
             # entrywidthmode="fraction",
             # entrywidth=0.12,
         ),
+        # A menu for each button, so that they are independent from each other
         updatemenus=[
             dict(
                 type='buttons',
-                direction='left',
                 showactive=True,
-                x=1.0,
+                active=-1,
+                x=x,
                 xanchor='right',
                 y=-0.18,
                 yanchor='top',
                 bgcolor='rgba(0,0,0,0)',
                 borderwidth=0,
                 pad=dict(t=0, r=0, l=0, b=0),
-                buttons=[
-                    dict(
-                        label='Equal Aspect Ratio',
-                        method='relayout',
-                        args=[{'yaxis.scaleanchor': 'x', 'yaxis.scaleratio': 1}],
-                        args2=[{'yaxis.scaleanchor': None}],
-                    )
-                ],
+                buttons=[button],
             )
+            for x, button in zip((1.0, 0.86, 0.80), buttons)
         ],
     )
 
     return fig
 
 
-def plot3d_base_layer(fig: go.Figure) -> go.Figure:
+def plot3d_base_layer(fig: go.Figure, view: str = 'top', angle: int = 0) -> go.Figure:
     """3D plot base layer.
 
     Helper function that updates a 3D plot by adding the sample glass, the `(0, 0, 0)` shift_origin point and formats
@@ -190,12 +219,18 @@ def plot3d_base_layer(fig: go.Figure) -> go.Figure:
     ----------
     fig : go.Figure
         Plotly Figure object to update.
+    view : str, optional
+        Side of the chip, either ``top`` or ``bottom``. The default value is ``top``.
+    angle : int, optional
+        Rotation of the view, either 0 or 180 degrees. The default value is 0.
 
     Returns
     -------
     go.Figure
         Input figure updated with sample glass shape, shift_origin point and axes.
     """
+    _check_view(view, angle)
+
     # ORIGIN
     logger.debug('Add origin reference.')
     fig.add_trace(
@@ -212,8 +247,11 @@ def plot3d_base_layer(fig: go.Figure) -> go.Figure:
     )
 
     logger.debug('Add axis labels and fix camera angle.')
+    # The bottom facet of the chip is at z=0. Views have the same orientation of the ones of the 2D plot
+    side = 1 if view == 'top' else -1
+    up = side if angle == 0 else -side
     fig.update_layout(
-        scene_camera=dict(up=dict(x=0, y=np.cos(45), z=np.sin(45)), eye=dict(x=0.0, y=0.0, z=-2.5)),
+        scene_camera=dict(up=dict(x=0, y=up * np.cos(45), z=np.sin(45)), eye=dict(x=0.0, y=0.0, z=2.5 * side)),
         scene=dict(
             bgcolor='rgba(0,0,0,0)',
             aspectratio=dict(
@@ -2441,7 +2479,7 @@ class PatchWriter(Writer):
     def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
         """Export to PGM file.
 
-        Patches are not written with the laser, no PGM file is created. Use the ``gds`` method to export the masks.
+        Patches are not written with the laser, no PGM file is created. Use ``GDSWriter`` to export the masks.
 
         Parameters
         ----------
@@ -2456,117 +2494,6 @@ class PatchWriter(Writer):
         """
         logger.debug('PatchLayer objects are exported as GDS files, no PGM file created.')
         return None
-
-    def gds(
-        self,
-        filename: str | None = None,
-        trenches: list[TrenchColumn] | None = None,
-        waveguides: list[Waveguide | NasuWaveguide] | None = None,
-        markers: list[Marker] | None = None,
-    ) -> pathlib.Path | None:
-        """Export to GDS file.
-
-        Coordinates in the file are in micrometers, with a resolution of 1 nm. The origin is the lower-left corner of
-        the sample. The geometrical transformations applied to the G-Code (e.g. rotation, warp compensation) depend on
-        the laser setup, so they are not applied to the masks.
-
-        Parameters
-        ----------
-        filename: str, optional
-            Name of the .gds file. The default value is ``self.filename``.
-        trenches: list[TrenchColumn], optional
-            Trenches to add to the reference layer.
-        waveguides: list[Waveguide | NasuWaveguide], optional
-            Waveguides to add to the reference layer.
-        markers: list[Marker], optional
-            Markers to add to the reference layer. Alignment shapes of the markers are added to all the masks.
-
-        Returns
-        -------
-        pathlib.Path
-            Path of the GDS file, None if there are no objects to export.
-        """
-
-        if not self._obj_list:
-            logger.debug('No object in current writer, no GDS file created.')
-            return None
-
-        masks = [m for mk in markers or [] for m in mk.mask]
-        for obj in self._obj_list:
-            obj.check()
-            if tuple(obj.samplesize) != (self.xsample, self.ysample):
-                logger.warning(
-                    f'The sample size of {obj} is {tuple(obj.samplesize)}, it is different from the one of the '
-                    f'device {(self.xsample, self.ysample)}.'
-                )
-        self._check_overlaps(masks)
-
-        # All the shapes in the file, grouped by layer
-        ref = self._obj_list[0]
-        shapes: dict[tuple[int, int], list[Any]] = {}
-        for obj in self._obj_list:
-            shapes.setdefault(obj.heater_layer, []).extend(obj.heaters + obj.marks)
-            shapes.setdefault(obj.contact_layer, []).extend(obj.contacts + obj.grounds + obj.marks)
-        for mask_layer in list(shapes):
-            shapes[mask_layer].extend(masks)
-        shapes.setdefault(ref.trench_layer, []).extend(
-            tr.block.buffer(col.beam_waist).simplify(5e-5) for col in trenches or [] for tr in col
-        )
-        shapes.setdefault(ref.waveguide_layer, []).extend(p for wg in waveguides or [] for p in self._laser_shapes(wg))
-        shapes.setdefault(ref.marker_layer, []).extend(p for mk in markers or [] for p in self._laser_shapes(mk))
-        shapes.setdefault(ref.sample_layer, []).append(geometry.box(0, 0, self.xsample, self.ysample))
-
-        name = pathlib.Path(filename or self.filename)
-        lib = gdstk.Library(unit=1e-6, precision=1e-9)
-        cell = lib.new_cell(''.join(c if c.isalnum() or c == '_' else '_' for c in name.stem)[:32])
-        for (layer, datatype), polygons in shapes.items():
-            for polygon in polygons:
-                cell.add(*self._gds_polygons(polygon, layer, datatype, mirror=ref.mirror))
-
-        path = self._export_path / name.with_suffix('.gds')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        lib.write_gds(path)
-        logger.info(f'Masks exported to "{path}".')
-        return path
-
-    def _check_overlaps(self, masks: list[geometry.Polygon]) -> None:
-        """Check that alignment markers and different PatchLayer objects do not overlap."""
-        groups = [masks] + [obj.contacts + obj.grounds + obj.heaters + obj.marks for obj in self._obj_list]
-        for first, second in itertools.combinations(groups, 2):
-            for a in first:
-                for b in second:
-                    if a.intersects(b):
-                        p = a.intersection(b).representative_point()
-                        logger.error(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
-                        raise ValueError(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
-
-    def _laser_shapes(self, obj: Waveguide | NasuWaveguide | Marker, width: float = 0.004) -> list[Any]:
-        """Shapes of the lines written by the laser with open shutter, just the part inside the sample."""
-        x, y, _, _, s = obj.points
-        sample = geometry.box(0, 0, self.xsample, self.ysample)
-        lines = []
-        for xs, ys in zip(split_mask(x, s.astype(bool)), split_mask(y, s.astype(bool))):
-            points = list(dict.fromkeys(zip(xs.tolist(), ys.tolist())))
-            if len(points) > 1:
-                line = geometry.LineString(points).simplify(1e-5).buffer(width / 2, cap_style='flat')
-                lines.append(line.intersection(sample))
-        return lines
-
-    def _gds_polygons(self, shape: Any, layer: int, datatype: int, mirror: bool = False) -> list[gdstk.Polygon]:
-        """Convert a shape in [mm] to a list of GDS polygons in [um]. Holes are removed by splitting the polygon."""
-        polygons = []
-        for part in getattr(shape, 'geoms', [shape]):
-            if not isinstance(part, geometry.Polygon) or part.is_empty:
-                continue
-            if mirror:
-                part = affinity.scale(part, xfact=-1, origin=(self.xsample / 2, 0))
-            border = gdstk.Polygon(np.array(part.exterior.coords[:-1]) * 1e3, layer, datatype)
-            holes = [gdstk.Polygon(np.array(hole.coords[:-1]) * 1e3) for hole in part.interiors]
-            if holes:
-                polygons.extend(gdstk.boolean(border, holes, 'not', precision=1e-4, layer=layer, datatype=datatype))
-            else:
-                polygons.append(border)
-        return polygons
 
     def _patches(self) -> list[tuple[str, str, str, list[geometry.Polygon]]]:
         """Name, legend group, color and shapes of the patches to plot."""
@@ -2662,6 +2589,184 @@ class PatchWriter(Writer):
                 )
                 first = False
         return fig
+
+
+class GDSWriter:
+    """GDS Writer class.
+
+    The class converts any femto object to polygons and exports them to a GDS file. Heaters and contacts of the
+    ``PatchLayer`` objects are the photolithography masks, all the other objects are added as a reference.
+    """
+
+    #: GDS layer and datatype of the reference objects
+    layers: dict[str, tuple[int, int]] = {
+        'trench': (10, 0),
+        'waveguide': (11, 0),
+        'marker': (12, 0),
+        'sample': (99, 0),
+    }
+
+    def __init__(self, param: dict[str, Any], objects: Any = None, layers: dict[str, tuple[int, int]] | None = None):
+        self._param: dict[str, Any] = copy.deepcopy(param)
+        self._compiler = PGMCompiler.from_dict(self._param)
+        self._objs: dict[str, list[Any]] = {}
+        self.layers = {**type(self).layers, **(layers or {})}
+        if objects is not None:
+            self.add(objects)
+
+    @property
+    def objs(self) -> list[Any]:
+        """List of all the objects that will be exported.
+
+        Returns
+        -------
+        list
+            List of femto objects.
+        """
+        return [obj for objs in self._objs.values() for obj in objs]
+
+    def add(self, objs: Any, cell: str = 'base') -> None:
+        """Add objects.
+
+        Parameters
+        ----------
+        objs: femto object | list
+            Object, or list of objects, to export.
+        cell: str, optional
+            Name of the cell of the GDS file that contains the objects. The default value is ``base``.
+
+        Returns
+        -------
+        None.
+        """
+        elems = flatten([objs])
+        for obj in elems:
+            if not isinstance(obj, (PatchLayer, TrenchColumn, Marker, Waveguide)):
+                logger.error(f'Objects of type {type(obj).__name__} cannot be exported to a GDS file.')
+                raise TypeError(f'Objects of type {type(obj).__name__} cannot be exported to a GDS file.')
+        self._objs.setdefault(cell, []).extend(elems)
+
+    def gds(self, filename: str | None = None, view: str = 'top') -> pathlib.Path | None:
+        """Export to GDS file.
+
+        Coordinates in the file are in micrometers, with a resolution of 1 nm. The origin is the lower-left corner of
+        the sample. The geometrical transformations applied to the G-Code (e.g. rotation, warp compensation) depend on
+        the laser setup, so they are not applied to the GDS file.
+
+        The top cell of the file contains the border of the sample and a cell for each group of objects.
+
+        Parameters
+        ----------
+        filename: str, optional
+            Name of the .gds file. The default value is the filename in the parameters dictionary.
+        view: str, optional
+            Side of the chip, either ``top`` or ``bottom``. If ``bottom`` the design is mirrored, as it is seen when the
+            chip is turned over around the `x` axis. The default value is ``top``.
+
+        Returns
+        -------
+        pathlib.Path
+            Path of the GDS file, None if there are no objects to export.
+        """
+        _check_view(view)
+        if not self.objs:
+            logger.warning('No object to export, no GDS file created.')
+            return None
+        self._check()
+
+        name = pathlib.Path(filename or self._compiler.filename)
+        lib = gdstk.Library(unit=1e-6, precision=1e-9)
+        top = lib.new_cell(self._cell_name(name.stem))
+        used = {top.name}
+        sample = geometry.box(0, 0, self._compiler.xsample, self._compiler.ysample)
+        top.add(*self._polygons(sample, self.layers['sample'], view))
+        for cell_name, objs in self._objs.items():
+            # Names of the cells must be unique
+            label = self._cell_name(cell_name)
+            while label in used:
+                label += '_'
+            used.add(label)
+            cell = lib.new_cell(label)
+            top.add(gdstk.Reference(cell))
+            for obj in objs:
+                for shape, layer in self._shapes(obj):
+                    cell.add(*self._polygons(shape, layer, view))
+
+        path = self._compiler.CWD / (self._compiler.export_dir or '') / name.with_suffix('.gds')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lib.write_gds(path)
+        logger.info(f'GDS file exported to "{path}".')
+        return path
+
+    @property
+    def _mask_layers(self) -> list[tuple[int, int]]:
+        """GDS layers of the photolithography masks."""
+        patches = [obj for obj in self.objs if isinstance(obj, PatchLayer)] or [PatchLayer()]
+        return sorted({tuple(la) for obj in patches for la in (obj.heater_layer, obj.contact_layer)})  # type: ignore
+
+    def _check(self) -> None:
+        """Check that all the shapes on the masks are correct and do not overlap."""
+        patches = [obj for obj in self.objs if isinstance(obj, PatchLayer)]
+        size = (self._compiler.xsample, self._compiler.ysample)
+        for obj in patches:
+            obj.check()
+            if tuple(obj.samplesize) != size:
+                logger.warning(f'The sample size of {obj} is {obj.samplesize}, the one of the device is {size}.')
+
+        groups = [obj.contacts + obj.grounds + obj.heaters + obj.marks for obj in patches]
+        groups.append([shape for obj in self.objs if isinstance(obj, Marker) for shape in obj.mask])
+        for first, second in itertools.combinations(groups, 2):
+            for a, b in itertools.product(first, second):
+                if a.intersects(b):
+                    p = a.intersection(b).representative_point()
+                    logger.error(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
+                    raise ValueError(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
+
+    def _shapes(self, obj: Any) -> list[tuple[Any, tuple[int, int]]]:
+        """Shapes of an object with their GDS layer."""
+        if isinstance(obj, PatchLayer):
+            heaters = [(shape, obj.heater_layer) for shape in obj.heaters + obj.marks]
+            return heaters + [(shape, obj.contact_layer) for shape in obj.contacts + obj.grounds + obj.marks]
+        if isinstance(obj, TrenchColumn):
+            return [(tr.block.buffer(obj.beam_waist).simplify(5e-5), self.layers['trench']) for tr in obj]
+        if isinstance(obj, Marker):
+            lines = [(line, self.layers['marker']) for line in self._laser_lines(obj)]
+            return lines + [(shape, layer) for shape in obj.mask for layer in self._mask_layers]
+        return [(line, self.layers['waveguide']) for line in self._laser_lines(obj)]
+
+    def _laser_lines(self, obj: Waveguide | NasuWaveguide | Marker, width: float = 0.004) -> list[Any]:
+        """Shapes of the lines written by the laser with open shutter, just the part inside the sample."""
+        x, y, _, _, s = obj.points
+        sample = geometry.box(0, 0, self._compiler.xsample, self._compiler.ysample)
+        lines = []
+        for xs, ys in zip(split_mask(x, s.astype(bool)), split_mask(y, s.astype(bool))):
+            points = list(dict.fromkeys(zip(xs.tolist(), ys.tolist())))
+            if len(points) > 1:
+                line = geometry.LineString(points).simplify(1e-5).buffer(width / 2, cap_style='flat')
+                lines.append(line.intersection(sample))
+        return lines
+
+    def _polygons(self, shape: Any, layer: tuple[int, int], view: str) -> list[gdstk.Polygon]:
+        """Convert a shape in [mm] to a list of GDS polygons in [um]. Holes are removed by splitting the polygon."""
+        polygons = []
+        for part in getattr(shape, 'geoms', [shape]):
+            if not isinstance(part, geometry.Polygon) or part.is_empty:
+                continue
+            if view == 'bottom':
+                part = affinity.scale(part, yfact=-1, origin=(0, self._compiler.ysample / 2))
+            border = gdstk.Polygon(np.array(part.exterior.coords[:-1]) * 1e3, *layer)
+            holes = [gdstk.Polygon(np.array(hole.coords[:-1]) * 1e3) for hole in part.interiors]
+            if holes:
+                pieces = gdstk.boolean(border, holes, 'not', precision=1e-4, layer=layer[0], datatype=layer[1])
+                polygons.extend(pieces)
+            else:
+                polygons.append(border)
+        return polygons
+
+    @staticmethod
+    def _cell_name(name: str) -> str:
+        """Name with just the characters allowed by the GDS format."""
+        return ''.join(c if c.isascii() and (c.isalnum() or c == '_') else '_' for c in name)[:32]
 
 
 def main() -> None:

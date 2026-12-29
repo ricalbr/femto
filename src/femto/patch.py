@@ -55,13 +55,8 @@ class PatchLayer:
     pad_margin: float = 0.300  #: Distance of the pads from the edge of the sample, [mm].
     pad_shape: geometry.Polygon | None = None  #: Custom shape of the pads. If given, `pad_size` is not used.
     corner_marks: bool = True  #: Flag, if True the corners of the trench columns are used as alignment marks.
-    mirror: bool = False  #: Flag, if True the mask is mirrored along `x` (sample written from the opposite facet).
     heater_layer: tuple[int, int] = (1, 0)  #: GDS layer and datatype of the heaters.
     contact_layer: tuple[int, int] = (2, 0)  #: GDS layer and datatype of contacts and pads.
-    trench_layer: tuple[int, int] = (10, 0)  #: GDS layer and datatype of the trenches, just for reference.
-    waveguide_layer: tuple[int, int] = (11, 0)  #: GDS layer and datatype of the waveguides, just for reference.
-    marker_layer: tuple[int, int] = (12, 0)  #: GDS layer and datatype of the laser markers, just for reference.
-    sample_layer: tuple[int, int] = (99, 0)  #: GDS layer and datatype of the sample outline, just for reference.
 
     _id: str = attrs.field(alias='_id', default='PL')  #: PatchLayer ID.
     _heaters: list[geometry.Polygon] = attrs.field(alias='_heaters', factory=list)  #: List of heater films.
@@ -953,13 +948,10 @@ def main() -> None:
 
     # Export
     chip = Device(**param_gc)
-    for wg in mzis:
-        chip.add(wg)
-    for col in columns:
-        chip.add(col)
-    for mk in (cross, vernier):
-        chip.add(mk)
-    chip.add(pl)
+    chip.add(mzis, layer='waveguides')
+    chip.add(columns, layer='trenches')
+    chip.add([cross, vernier], layer='markers')
+    chip.add(pl, layer='heaters')
     chip.plot2d(show=False)
     chip.save('heaters.html')
     chip.gds()
