@@ -13,6 +13,7 @@ from femto.device import Device
 from femto.helpers import delete_folder
 from femto.helpers import flatten
 from femto.marker import Marker
+from femto.patch import PatchLayer
 from femto.trench import Trench
 from femto.trench import TrenchColumn
 from femto.waveguide import NasuWaveguide
@@ -100,6 +101,7 @@ def test_cell_init(cell) -> None:
     assert cell.description is None
     assert isinstance(cell._objs, dict)
     assert cell._objs == {
+        PatchLayer: [],
         TrenchColumn: [],
         Marker: [],
         Waveguide: [],
@@ -145,6 +147,7 @@ def test_cell_repr(name, exp) -> None:
 def test_cell_objects_empty(cell) -> None:
     assert isinstance(cell.objects, dict)
     assert cell.objects == {
+        PatchLayer: [],
         TrenchColumn: [],
         Marker: [],
         Waveguide: [],

@@ -549,3 +549,47 @@ def test_normalize_paths_invalid_type(param) -> None:
     mk = Marker(**param)
     with pytest.raises(TypeError):
         mk._normalize_paths('invalid')  # type: ignore
+
+
+@pytest.mark.parametrize('size, gap', [(0.4, 0.02), (1.0, 0.05)])
+def test_alignment(param, size, gap) -> None:
+    m = Marker(**param)
+    m.alignment([2.0, 3.0], size=size, gap=gap)
+    assert len(m.mask) == 4
+
+    # Arms of the cross are in the center of the gaps
+    x, y = m.path
+    assert (min(x), max(x)) == pytest.approx((2.0 - size / 2, 2.0 + size / 2))
+    assert (min(y), max(y)) == pytest.approx((3.0 - size / 2, 3.0 + size / 2))
+    for square in m.mask:
+        x0, y0, x1, y1 = square.bounds
+        assert min(abs(x0 - 2.0), abs(x1 - 2.0)) == pytest.approx(gap / 2)
+        assert min(abs(y0 - 3.0), abs(y1 - 3.0)) == pytest.approx(gap / 2)
+
+
+@pytest.mark.parametrize('gap', [-0.1, 0.0, 0.4, 1.0])
+def test_alignment_raise(param, gap) -> None:
+    with pytest.raises(ValueError):
+        Marker(**param).alignment([0, 0], size=0.4, gap=gap)
+
+
+@pytest.mark.parametrize('axis', ['x', 'y'])
+def test_vernier(param, axis) -> None:
+    m = Marker(**param)
+    m.vernier([1.0, 2.0], axis=axis, num_ticks=5, pitch=0.05, step=0.001)
+    k = 0 if axis == 'x' else 1
+    ticks = [(p.bounds[k] + p.bounds[k + 2]) / 2 - [1.0, 2.0][k] for p in m.mask]
+    laser = np.unique(np.round(m.path[k], 6)) - [1.0, 2.0][k]
+    assert ticks == pytest.approx([i * 0.051 for i in range(-5, 6)])
+    assert laser == pytest.approx([i * 0.050 for i in range(-5, 6)])
+
+
+def test_vernier_raise(param) -> None:
+    with pytest.raises(ValueError):
+        Marker(**param).vernier([0, 0], axis='z')
+
+
+def test_mask_empty(param) -> None:
+    m = Marker(**param)
+    m.cross([1.0, 1.0])
+    assert m.mask == []
