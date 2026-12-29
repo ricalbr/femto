@@ -10,6 +10,7 @@ from femto import logger
 from femto.helpers import sign
 from femto.laserpath import LaserPath
 from femto.text import Text
+from shapely import geometry
 
 # Define array type
 nparray = npt.NDArray[np.float64]
@@ -24,6 +25,9 @@ class Marker(LaserPath):
     ly: float = 0.060  #: Dimension of cross y-arm, `[mm]`.
 
     _id: str = attrs.field(alias='_id', default='MK')  #: Marker ID.
+    _mask: list[geometry.Polygon] = attrs.field(
+        alias='_mask', factory=list
+    )  #: Shapes to add to the photolithography masks.
 
     def __init__(self, **kwargs: Any) -> None:
         filtered: dict[str, Any] = {
@@ -41,6 +45,17 @@ class Marker(LaserPath):
 
     def __repr__(self) -> str:
         return f'{self.__class__.__name__}@{id(self) & 0xFFFFFF:x}'
+
+    @property
+    def mask(self) -> list[geometry.Polygon]:
+        """Shapes to add to the photolithography masks to align them with the laser-written marker.
+
+        Returns
+        -------
+        list[geometry.Polygon]
+            List of polygons. The list is empty for markers that are not used for alignment.
+        """
+        return self._mask
 
     def cross(self, position: list[float], lx: float | None = None, ly: float | None = None) -> None:
         """Cross marker.
@@ -344,6 +359,94 @@ class Marker(LaserPath):
         )
         logger.debug('Start box as ablation line.')
         self.ablation(points=path, shift=None)
+
+    def alignment(self, position: list[float], size: float = 0.400, gap: float = 0.020) -> None:
+        """Alignment marker.
+
+        The laser writes a cross, while four squares are added to the photolithography masks. The masks are aligned
+        when the arms of the cross are centered in the gaps between the squares.
+
+        Parameters
+        ----------
+        position : list[float]
+            2D (`x`, `y`) coordinates of the center of the marker [mm].
+        size : float, optional
+            Length of the arms of the cross [mm]. The default value is 0.400 mm.
+        gap : float, optional
+            Distance between the squares on the mask [mm]. The default value is 0.020 mm.
+
+        Returns
+        -------
+        None.
+        """
+        if not 0 < gap < size:
+            logger.error(f'The gap must be positive and smaller than the marker size. Given {gap}.')
+            raise ValueError(f'The gap must be positive and smaller than the marker size. Given {gap}.')
+
+        x, y = position[:2]
+        z, r = self.depth, size / 2
+        self.ablation([np.array([[x - r, y, z], [x + r, y, z]]), np.array([[x, y - r, z], [x, y + r, z]])])
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            x0, x1 = sorted((x + sx * gap / 2, x + sx * r))
+            y0, y1 = sorted((y + sy * gap / 2, y + sy * r))
+            self._mask.append(geometry.box(x0, y0, x1, y1))
+        logger.debug(f'Alignment marker added at ({x}, {y}).')
+
+    def vernier(
+        self,
+        position: list[float],
+        axis: str = 'x',
+        num_ticks: int = 10,
+        pitch: float = 0.050,
+        step: float = 0.001,
+        length: float = 0.100,
+        width: float = 0.010,
+    ) -> None:
+        """Vernier marker.
+
+        The marker measures the misalignment between the laser-written structures and the photolithography masks. The
+        distance between the ticks on the mask is slightly larger than the one between the ticks written by the laser.
+        If the n-th couple of ticks (counting from the central one, which is longer) is aligned, the mask is shifted by
+        ``n * step`` in the opposite direction.
+
+        Parameters
+        ----------
+        position : list[float]
+            2D (`x`, `y`) coordinates of the center of the marker [mm].
+        axis : str, optional
+            Axis along which the misalignment is measured, either `x` or `y`. The default value is `x`.
+        num_ticks : int, optional
+            Number of ticks on each side of the central one. The default value is 10.
+        pitch : float, optional
+            Distance between the ticks written by the laser [mm]. The default value is 0.050 mm.
+        step : float, optional
+            Resolution of the measure [mm]. The default value is 0.001 mm.
+        length : float, optional
+            Length of the ticks [mm]. The default value is 0.100 mm.
+        width : float, optional
+            Width of the ticks on the mask [mm]. The default value is 0.010 mm.
+
+        Returns
+        -------
+        None.
+        """
+        if axis not in ('x', 'y'):
+            logger.error(f'The axis must be either "x" or "y". Given {axis}.')
+            raise ValueError(f'The axis must be either "x" or "y". Given {axis}.')
+
+        x, y = position[:2]
+        ticks = []
+        for i in range(-num_ticks, num_ticks + 1):
+            tick = length if i else 1.5 * length
+            t_laser, t_mask = i * pitch, i * (pitch + step)
+            if axis == 'x':
+                ticks.append(np.array([[x + t_laser, y, self.depth], [x + t_laser, y - tick, self.depth]]))
+                self._mask.append(geometry.box(x + t_mask - width / 2, y, x + t_mask + width / 2, y + tick))
+            else:
+                ticks.append(np.array([[x, y + t_laser, self.depth], [x - tick, y + t_laser, self.depth]]))
+                self._mask.append(geometry.box(x, y + t_mask - width / 2, x + tick, y + t_mask + width / 2))
+        self.ablation(ticks)
+        logger.debug(f'Vernier marker added at ({x}, {y}).')
 
     def text(
         self,

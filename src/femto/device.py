@@ -16,6 +16,7 @@ from femto.helpers import flatten
 from femto.helpers import walklevel
 from femto.laserpath import LaserPath
 from femto.marker import Marker
+from femto.patch import PatchLayer
 from femto.spreadsheet import Spreadsheet
 from femto.trench import Trench
 from femto.trench import TrenchColumn
@@ -23,6 +24,7 @@ from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
 from femto.writer import MarkerWriter
 from femto.writer import NasuWriter
+from femto.writer import PatchWriter
 from femto.writer import plot2d_base_layer
 from femto.writer import plot3d_base_layer
 from femto.writer import TrenchWriter
@@ -36,10 +38,12 @@ types = dict(
     LP=LaserPath,
     TR=Trench,
     TC=TrenchColumn,
+    PL=PatchLayer,
 )
-femto_objects = Union[Waveguide, NasuWaveguide, Marker, Trench, TrenchColumn]
+femto_objects = Union[Waveguide, NasuWaveguide, Marker, Trench, TrenchColumn, PatchLayer]
 
 writers = {
+    PatchLayer: PatchWriter,
     TrenchColumn: TrenchWriter,
     Marker: MarkerWriter,
     Waveguide: WaveguideWriter,
@@ -64,6 +68,7 @@ class Cell:
 
     def __attrs_post_init__(self) -> None:
         self._objs = {
+            PatchLayer: [],
             TrenchColumn: [],
             Marker: [],
             Waveguide: [],
@@ -430,6 +435,35 @@ class Device:
                     # otherwise save the objects stored in Cell with the Cell's name.
                     wr.pgm(filename=cell.name.upper(), verbose=verbose)
                 self.fabrication_time += wr.fab_time
+
+    def gds(self, filename: str | None = None) -> None:
+        """Produce GDS file.
+
+        Create a single GDS file with the photolithography masks of all the ``PatchLayer`` objects stored in
+        ``Device``. Trenches, waveguides and markers of all the cells are added to the file as reference layers.
+
+        Parameters
+        ----------
+        filename : str, optional
+            Name of the GDS file. The default value is the filename of the ``Device`` object.
+
+        Returns
+        -------
+        None.
+        """
+        logger.info('Generate GDS file.')
+        objs: dict[type[Any], list[Any]] = collections.defaultdict(list)
+        for cell in self.cells_collection.values():
+            for typ, list_objs in cell.objects.items():
+                objs[typ].extend(list_objs)
+
+        wr = PatchWriter(self._param, objects=objs[PatchLayer])
+        wr.gds(
+            filename=filename,
+            trenches=objs[TrenchColumn],
+            waveguides=objs[Waveguide] + objs[NasuWaveguide],
+            markers=objs[Marker],
+        )
 
     def export(self, export_dir: str = 'EXPORT') -> None:
         """Export objects as pickle files.

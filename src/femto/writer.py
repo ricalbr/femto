@@ -8,6 +8,7 @@ import pathlib
 from typing import Any
 
 import dill
+import gdstk
 import numpy as np
 import numpy.typing as npt
 from femto import logger
@@ -15,12 +16,15 @@ from femto.helpers import flatten
 from femto.helpers import listcast
 from femto.helpers import split_mask
 from femto.marker import Marker
+from femto.patch import PatchLayer
 from femto.pgmcompiler import PGMCompiler
 from femto.trench import Trench
 from femto.trench import TrenchColumn
 from femto.waveguide import NasuWaveguide
 from femto.waveguide import Waveguide
 from plotly import graph_objs as go
+from shapely import affinity
+from shapely import geometry
 
 nparray = npt.NDArray[np.float64]
 
@@ -2295,6 +2299,368 @@ class MarkerWriter(Writer):
                         )
                     )
                     first = False
+        return fig
+
+
+class PatchWriter(Writer):
+    """Patch Writer class."""
+
+    __slots__ = ('_obj_list', '_param', '_export_path', '_fabtime')
+
+    def __init__(
+        self, param: dict[str, Any], objects: PatchLayer | list[PatchLayer] | None = None, **kwargs: Any | None
+    ) -> None:
+        p = copy.deepcopy(param)
+        p.update(kwargs)
+
+        super().__init__(**p)
+
+        self._obj_list: list[PatchLayer] = [] if objects is None else flatten(listcast(objects))
+        self._param: dict[str, Any] = p
+        self._export_path = self.CWD / (self.export_dir or '')
+        self._fabtime: float = 0.0
+
+    @property
+    def objs(self) -> list[PatchLayer]:
+        """PatchLayer objects.
+
+        Returns the PatchLayer objects contained inside a PatchWriter.
+
+        Returns
+        -------
+        list
+           List of PatchLayer objects.
+        """
+        return self._obj_list
+
+    @property
+    def fab_time(self) -> float:
+        """Laser fabrication time.
+
+        Patches are fabricated via photolithography, so the laser fabrication time is always zero.
+
+        Returns
+        -------
+        float
+           Total laser fabrication time [s].
+        """
+        logger.debug(f'Return fabrication time = {self._fabtime}.')
+        return self._fabtime
+
+    def add(self, objs: PatchLayer | list[PatchLayer]) -> None:
+        """Append PatchLayer objects.
+
+        Parameters
+        ----------
+        objs: PatchLayer | list[PatchLayer]
+            PatchLayer objects to be added to object list.
+
+        Returns
+        -------
+        None.
+        """
+        for obj in flatten([objs]):
+            if not isinstance(obj, PatchLayer):
+                logger.error(f'The object must be a PatchLayer. {type(obj).__name__} was given.')
+                raise TypeError(f'The object must be a PatchLayer. {type(obj).__name__} was given.')
+            self._obj_list.append(obj)
+            logger.debug('Append PatchLayer to _obj_list.')
+
+    def plot2d(
+        self, fig: go.Figure | None = None, show_shutter_close: bool = True, style: dict[str, Any] | None = None
+    ) -> go.Figure:
+        """Plot 2D.
+
+        2D plot of the PatchLayer objects contained in ``self._obj_list``.
+
+        Parameters
+        ----------
+        fig : go.Figure, optional
+            Optional plotly figure object, if no figure is provided a new one is created and updated with the
+            PatchLayer objects stored in the Writer class. If a figure is provided it is updated by adding the stored
+            objects. The default behaviour is creating a new figure.
+        show_shutter_close : bool, optional
+            Not used, patches are not written with the laser.
+        style: dict(str, Any)
+            Plotly compatible styles options for representing the objects.
+
+        Returns
+        -------
+        go.Figure
+            Plotly figure with the 2D plot of the stored PatchLayer.
+        """
+
+        # If existing figure is given as input parameter append to the figure and return it
+        if fig is not None:
+            logger.debug('Update figure.')
+            return self._plot2d_patch(fig=fig, style=style)
+
+        # If fig is None create a new figure from scratch
+        logger.debug('Create figure.')
+        fig = self._plot2d_patch(fig=go.Figure(), style=style)
+        x0, y0, x1, y1 = self._get_glass_borders()
+        fig = plot2d_base_layer(fig, x0=x0, y0=y0, x1=x1, y1=y1)  # Add glass, shift_origin and axis elements
+        return fig
+
+    def plot3d(
+        self,
+        fig: go.Figure | None = None,
+        show_shutter_close: bool = True,
+        style: dict[str, Any] | None = None,
+    ) -> go.Figure:
+        """Plot 3D.
+
+        3D plot of the borders of the PatchLayer objects contained in ``self._obj_list``.
+
+        Parameters
+        ----------
+        fig : go.Figure, optional
+            Optional plotly figure object, if no figure is provided a new one is created and updated with the
+            PatchLayer objects stored in the Writer class. If a figure is provided it is updated by adding the stored
+            objects. The default behaviour is creating a new figure.
+        show_shutter_close : bool, optional
+            Not used, patches are not written with the laser.
+        style: dict(str, Any)
+            Plotly compatible styles options for representing the objects.
+
+        Returns
+        -------
+        go.Figure
+            Plotly figure with the 3D plot of the stored PatchLayer.
+        """
+        if fig is not None:
+            logger.debug('Update figure.')
+            return self._plot3d_patch(fig=fig, style=style)
+
+        # If fig is None create a new figure from scratch
+        logger.debug('Create figure.')
+        fig = self._plot3d_patch(fig=go.Figure(), style=style)
+        fig = plot3d_base_layer(fig)  # Add glass, shift_origin and axis elements
+        return fig
+
+    def pgm(self, filename: str | None = None, verbose: bool = False) -> None:
+        """Export to PGM file.
+
+        Patches are not written with the laser, no PGM file is created. Use the ``gds`` method to export the masks.
+
+        Parameters
+        ----------
+        filename: str, optional
+            Not used.
+        verbose : bool, optional
+            Not used.
+
+        Returns
+        -------
+        None.
+        """
+        logger.debug('PatchLayer objects are exported as GDS files, no PGM file created.')
+        return None
+
+    def gds(
+        self,
+        filename: str | None = None,
+        trenches: list[TrenchColumn] | None = None,
+        waveguides: list[Waveguide | NasuWaveguide] | None = None,
+        markers: list[Marker] | None = None,
+    ) -> pathlib.Path | None:
+        """Export to GDS file.
+
+        Coordinates in the file are in micrometers, with a resolution of 1 nm. The origin is the lower-left corner of
+        the sample. The geometrical transformations applied to the G-Code (e.g. rotation, warp compensation) depend on
+        the laser setup, so they are not applied to the masks.
+
+        Parameters
+        ----------
+        filename: str, optional
+            Name of the .gds file. The default value is ``self.filename``.
+        trenches: list[TrenchColumn], optional
+            Trenches to add to the reference layer.
+        waveguides: list[Waveguide | NasuWaveguide], optional
+            Waveguides to add to the reference layer.
+        markers: list[Marker], optional
+            Markers to add to the reference layer. Alignment shapes of the markers are added to all the masks.
+
+        Returns
+        -------
+        pathlib.Path
+            Path of the GDS file, None if there are no objects to export.
+        """
+
+        if not self._obj_list:
+            logger.debug('No object in current writer, no GDS file created.')
+            return None
+
+        masks = [m for mk in markers or [] for m in mk.mask]
+        for obj in self._obj_list:
+            obj.check()
+            if tuple(obj.samplesize) != (self.xsample, self.ysample):
+                logger.warning(
+                    f'The sample size of {obj} is {tuple(obj.samplesize)}, it is different from the one of the '
+                    f'device {(self.xsample, self.ysample)}.'
+                )
+        self._check_overlaps(masks)
+
+        # All the shapes in the file, grouped by layer
+        ref = self._obj_list[0]
+        shapes: dict[tuple[int, int], list[Any]] = {}
+        for obj in self._obj_list:
+            shapes.setdefault(obj.heater_layer, []).extend(obj.heaters + obj.marks)
+            shapes.setdefault(obj.contact_layer, []).extend(obj.contacts + obj.grounds + obj.marks)
+        for mask_layer in list(shapes):
+            shapes[mask_layer].extend(masks)
+        shapes.setdefault(ref.trench_layer, []).extend(
+            tr.block.buffer(col.beam_waist).simplify(5e-5) for col in trenches or [] for tr in col
+        )
+        shapes.setdefault(ref.waveguide_layer, []).extend(p for wg in waveguides or [] for p in self._laser_shapes(wg))
+        shapes.setdefault(ref.marker_layer, []).extend(p for mk in markers or [] for p in self._laser_shapes(mk))
+        shapes.setdefault(ref.sample_layer, []).append(geometry.box(0, 0, self.xsample, self.ysample))
+
+        name = pathlib.Path(filename or self.filename)
+        lib = gdstk.Library(unit=1e-6, precision=1e-9)
+        cell = lib.new_cell(''.join(c if c.isalnum() or c == '_' else '_' for c in name.stem)[:32])
+        for (layer, datatype), polygons in shapes.items():
+            for polygon in polygons:
+                cell.add(*self._gds_polygons(polygon, layer, datatype, mirror=ref.mirror))
+
+        path = self._export_path / name.with_suffix('.gds')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lib.write_gds(path)
+        logger.info(f'Masks exported to "{path}".')
+        return path
+
+    def _check_overlaps(self, masks: list[geometry.Polygon]) -> None:
+        """Check that alignment markers and different PatchLayer objects do not overlap."""
+        groups = [masks] + [obj.contacts + obj.grounds + obj.heaters + obj.marks for obj in self._obj_list]
+        for first, second in itertools.combinations(groups, 2):
+            for a in first:
+                for b in second:
+                    if a.intersects(b):
+                        p = a.intersection(b).representative_point()
+                        logger.error(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
+                        raise ValueError(f'Shapes of different objects overlap at ({p.x:.3f}, {p.y:.3f}).')
+
+    def _laser_shapes(self, obj: Waveguide | NasuWaveguide | Marker, width: float = 0.004) -> list[Any]:
+        """Shapes of the lines written by the laser with open shutter, just the part inside the sample."""
+        x, y, _, _, s = obj.points
+        sample = geometry.box(0, 0, self.xsample, self.ysample)
+        lines = []
+        for xs, ys in zip(split_mask(x, s.astype(bool)), split_mask(y, s.astype(bool))):
+            points = list(dict.fromkeys(zip(xs.tolist(), ys.tolist())))
+            if len(points) > 1:
+                line = geometry.LineString(points).simplify(1e-5).buffer(width / 2, cap_style='flat')
+                lines.append(line.intersection(sample))
+        return lines
+
+    def _gds_polygons(self, shape: Any, layer: int, datatype: int, mirror: bool = False) -> list[gdstk.Polygon]:
+        """Convert a shape in [mm] to a list of GDS polygons in [um]. Holes are removed by splitting the polygon."""
+        polygons = []
+        for part in getattr(shape, 'geoms', [shape]):
+            if not isinstance(part, geometry.Polygon) or part.is_empty:
+                continue
+            if mirror:
+                part = affinity.scale(part, xfact=-1, origin=(self.xsample / 2, 0))
+            border = gdstk.Polygon(np.array(part.exterior.coords[:-1]) * 1e3, layer, datatype)
+            holes = [gdstk.Polygon(np.array(hole.coords[:-1]) * 1e3) for hole in part.interiors]
+            if holes:
+                polygons.extend(gdstk.boolean(border, holes, 'not', precision=1e-4, layer=layer, datatype=datatype))
+            else:
+                polygons.append(border)
+        return polygons
+
+    def _patches(self) -> list[tuple[str, str, str, list[geometry.Polygon]]]:
+        """Name, legend group, color and shapes of the patches to plot."""
+        return [
+            ('Heater', 'heater', '#FFC700', [p for obj in self._obj_list for p in obj.heaters]),
+            ('Contact', 'contact', '#D99B78', [p for obj in self._obj_list for p in obj.contacts + obj.marks]),
+            ('Ground', 'ground', '#B87A58', [p for obj in self._obj_list for p in obj.grounds]),
+        ]
+
+    def _plot2d_patch(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
+        """2D plot helper.
+
+        The function takes a figure and a style dictionary as inputs, and adds a trace to the figure for each patch
+        stored in the ``Writer`` object.
+
+        Parameters
+        ----------
+        fig : go.Figure
+            Plotly figure object to add the patch traces.
+        style : dict
+            Dictionary containing all the styling parameters of the patches.
+
+        Returns
+        -------
+        go.Figure
+            Input figure with added patches traces.
+        """
+        if style is None:
+            style = dict()
+
+        logger.debug('Add patches shapes to figure.')
+        for name, group, color, shapes in self._patches():
+            plargs = {**{'fillcolor': color, 'mode': 'none', 'hoverinfo': 'none'}, **style}
+            first = first_legend(fig, group)
+            for shape in shapes:
+                x, y = np.array(shape.exterior.coords).T
+                x, y, *_ = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
+                fig.add_trace(
+                    go.Scattergl(
+                        x=x,
+                        y=y,
+                        fill='toself',
+                        **plargs,
+                        hovertemplate='(%{x:.4f}, %{y:.4f})<extra>PL</extra>',
+                        showlegend=first,
+                        name=name,
+                        legendgroup=group,
+                    )
+                )
+                first = False
+        return fig
+
+    def _plot3d_patch(self, fig: go.Figure, style: dict[str, Any] | None = None) -> go.Figure:
+        """3D plot helper.
+
+        The function takes a figure and a style dictionary as inputs, and adds a trace to the figure for the border of
+        each patch stored in the ``Writer`` object.
+
+        Parameters
+        ----------
+        fig : go.Figure
+            Plotly figure object to add the patch traces.
+        style : dict
+            Dictionary containing all the styling parameters of the patches.
+
+        Returns
+        -------
+        go.Figure
+            Input figure with added patches traces.
+        """
+        if style is None:
+            style = dict()
+
+        logger.debug('Add patches borders to figure.')
+        for name, group, color, shapes in self._patches():
+            plargs = {**{'color': color, 'width': 2.0}, **style}
+            first = first_legend(fig, group)
+            for shape in shapes:
+                x, y = np.array(shape.exterior.coords).T
+                x, y, z = self.transform_points(x, y, np.zeros_like(x, dtype=np.float64))
+                fig.add_trace(
+                    go.Scatter3d(
+                        x=x,
+                        y=y,
+                        z=z,
+                        mode='lines',
+                        line=plargs,
+                        hoverinfo='none',
+                        showlegend=first,
+                        name=name,
+                        legendgroup=group,
+                    )
+                )
+                first = False
         return fig
 
 
