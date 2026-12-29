@@ -333,6 +333,36 @@ def unique_filter(arrays: list[npt.NDArray[np.float64]]) -> npt.NDArray[np.float
         return np.array(data[mask]).T
 
 
+def repeat_shutter_points(points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """Repeat the points where the shutter changes.
+
+    The shutter state of a point is the one of the movement that ends in that point. Thus, the shutter has to change in
+    the previous position, before the movement. This function adds a copy of the previous point with the new shutter
+    state, unless the position is already repeated.
+
+    Parameters
+    ----------
+    points: numpy.ndarray
+        Matrix of the points of a path, one point for each column. The first three rows are the (`x`, `y`, `z`)
+        coordinates, the last one is the state of the shutter.
+
+    Returns
+    -------
+    numpy.ndarray
+        Matrix with the additional points.
+    """
+    points = np.asarray(points, dtype=np.float64)
+    if points.ndim != 2 or points.shape[1] < 2:
+        return points
+    s = points[-1]
+    change = (s[1:] != s[:-1]) & np.isin(s[1:], (0, 1))
+    moved = np.any(np.abs(np.diff(points[:3], axis=1)) > 1e-7, axis=0)
+    index = np.flatnonzero(change & moved)
+    repeated = points[:, index]
+    repeated[-1] = s[index + 1]
+    return np.insert(points, index + 1, repeated, axis=1)
+
+
 def split_mask(arr: npt.NDArray[Any], mask: npt.NDArray[np.generic]) -> list[npt.NDArray[Any]]:
     """Split maks.
 

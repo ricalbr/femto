@@ -23,6 +23,7 @@ from femto.helpers import flatten
 from femto.helpers import listcast
 from femto.helpers import pad
 from femto.helpers import remove_repeated_coordinates
+from femto.helpers import repeat_shutter_points
 from scipy import interpolate
 
 # Create a generic variable that can be 'PGMCompiler', or any subclass.
@@ -906,6 +907,10 @@ class PGMCompiler:
         The transformed points are then parsed together with the feed rate and shutter state coordinate to produce
         the LINEAR (G1) movements.
 
+        The shutter state of a point is the one of the movement that ends in that point: when it changes, the shutter
+        is opened (or closed) in the previous position and then the point is reached. The first point is reached
+        with the shutter closed, unless it was already open.
+
         Parameters
         ----------
         points: numpy.ndarray
@@ -926,6 +931,19 @@ class PGMCompiler:
             )
             return
 
+        if np.size(s_gc):
+            # The loop below changes the shutter instead of moving to the point, no movement is lost if it is repeated
+            points = repeat_shutter_points(np.array([x, y, z, f_gc, s_gc]))
+            if points[-1, 0] == 0 and self._shutter_on:
+                self._switch_shutter('OFF')
+            elif points[-1, 0] == 1 and not self._shutter_on:
+                points = np.insert(points, 0, [*points[:4, 0], 0.0], axis=1)
+            x, y, z, f_gc, s_gc = points
+
+            # The speed of the points where the shutter changes is not written, hence it must not hide the next one
+            change = np.flatnonzero((s_gc[1:] != s_gc[:-1]) & np.isin(s_gc[1:], (0, 1))) + 1
+            f_gc[change] = f_gc[change - 1]
+
         # Transform points (rotations, z-compensation and flipping)
         x_gc, y_gc, z_gc = self.transform_points(x, y, z)
         logger.debug('Transform points (rotations, z-compensation and flipping).')
@@ -941,19 +959,19 @@ class PGMCompiler:
         args = [self._format_args(x, y, z, f) for (x, y, z, f) in zip(x_gc, y_gc, z_gc, f_gc)]
         for arg, s in itertools.zip_longest(args, s_gc):
             if s == 0 and self._shutter_on is True:
-                self.instruction('\n')
-                self.dwell(self.short_pause)
-                self.shutter('OFF')
-                self.dwell(self.long_pause)
-                self.instruction('\n')
+                self._switch_shutter('OFF')
             elif s == 1 and self._shutter_on is False:
-                self.instruction('\n')
-                self.dwell(self.short_pause)
-                self.shutter('ON')
-                self.dwell(self.long_pause)
-                self.instruction('\n')
+                self._switch_shutter('ON')
             else:
                 self._instructions.append(f'G1 {arg}\n')
+        self.dwell(self.long_pause)
+        self.instruction('\n')
+
+    def _switch_shutter(self, state: str) -> None:
+        """Change the state of the shutter, with a pause before and after it."""
+        self.instruction('\n')
+        self.dwell(self.short_pause)
+        self.shutter(state)
         self.dwell(self.long_pause)
         self.instruction('\n')
 

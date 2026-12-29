@@ -11,6 +11,7 @@ import numpy as np
 import numpy.typing as npt
 from femto import logger
 from femto.helpers import path_curvature
+from femto.helpers import repeat_shutter_points
 from femto.helpers import unique_filter
 
 # Define array type
@@ -373,7 +374,7 @@ class LaserPath:
 
         if self._x.size:
             # filter 3D points without F
-            x, y, z, s = unique_filter([self._x, self._y, self._z, self._s])
+            x, y, z, s = repeat_shutter_points(unique_filter([self._x, self._y, self._z, self._s]))
             # mask and select just those with s = 1
             x = np.delete(x, np.where(np.invert(s.astype(bool))))
             y = np.delete(y, np.where(np.invert(s.astype(bool))))
