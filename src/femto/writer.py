@@ -94,7 +94,9 @@ PLOT_SCRIPT = """
   });
   gd.appendChild(bar);
 })();
-""".replace('ROWS', str(BUTTON_ROWS))
+""".replace(
+    'ROWS', str(BUTTON_ROWS)
+)
 
 
 def _check_view(view: str, angle: int = 0) -> None:

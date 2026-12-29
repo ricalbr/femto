@@ -25,7 +25,7 @@ nparray = npt.NDArray[np.float64]
 
 # Octilinear directions, sorted counter-clockwise in steps of 45 degrees
 DIRECTIONS = np.array([(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)])
-COMPASS = {'E': 0, 'NE': 1, 'N': 2, 'NW': 3, 'W': 4, 'SW': 5, 'S': 6, 'SE': 7}
+COMPASS = {"E": 0, "NE": 1, "N": 2, "NW": 3, "W": 4, "SW": 5, "S": 6, "SE": 7}
 
 
 @attrs.define(kw_only=True, repr=False, init=False)
@@ -38,7 +38,10 @@ class PatchLayer:
     other columns.
     """
 
-    samplesize: tuple[float, float] = (100, 50)  #: Dimensions of the sample (x `[mm]`, y `[mm]`).
+    samplesize: tuple[float, float] = (
+        100,
+        50,
+    )  #: Dimensions of the sample (x `[mm]`, y `[mm]`).
     film_inset: float = 0.020  #: Distance of the heater film from the end of the trenches, signal side, [mm].
     film_overhang: float = 0.030  #: Length of the heater film beyond the end of the trenches, ground side, [mm].
     film_margin: float = 0.010  #: Length of the heater film beyond the outermost trenches along `y`, [mm].
@@ -49,23 +52,29 @@ class PatchLayer:
     clearance: float = 0.008  #: Distance between the ground and the end of the trenches, [mm].
     fan_step: float | None = None  #: Distance between the bends of nearby contacts. If None, it is computed, [mm].
     ground_width: float = 0.600  #: Width of the ground contact, [mm].
-    ground_side: str = 'right'  #: Side of the trench column where the ground is placed, either `left` or `right`.
+    ground_side: str = "right"  #: Side of the trench column where the ground is placed, either `left` or `right`.
     pad_pitch: float = 0.270  #: Distance between the centers of nearby pads, [mm].
-    pad_size: tuple[float, float] = (0.170, 3.500)  #: Dimensions of the pads (x `[mm]`, y `[mm]`).
+    pad_size: tuple[float, float] = (
+        0.170,
+        3.500,
+    )  #: Dimensions of the pads (x `[mm]`, y `[mm]`).
     pad_margin: float = 0.300  #: Distance of the pads from the edge of the sample, [mm].
     pad_shape: geometry.Polygon | None = None  #: Custom shape of the pads. If given, `pad_size` is not used.
     corner_marks: bool = True  #: Flag, if True the corners of the trench columns are used as alignment marks.
     heater_layer: tuple[int, int] = (1, 0)  #: GDS layer and datatype of the heaters.
-    contact_layer: tuple[int, int] = (2, 0)  #: GDS layer and datatype of contacts and pads.
+    contact_layer: tuple[int, int] = (
+        2,
+        0,
+    )  #: GDS layer and datatype of contacts and pads.
 
-    _id: str = attrs.field(alias='_id', default='PL')  #: PatchLayer ID.
-    _heaters: list[geometry.Polygon] = attrs.field(alias='_heaters', factory=list)  #: List of heater films.
-    _contacts: list[geometry.Polygon] = attrs.field(alias='_contacts', factory=list)  #: List of signal contacts.
-    _grounds: list[geometry.Polygon] = attrs.field(alias='_grounds', factory=list)  #: List of ground contacts.
-    _marks: list[geometry.Polygon] = attrs.field(alias='_marks', factory=list)  #: List of alignment marks.
-    _trenches: list[geometry.Polygon] = attrs.field(alias='_trenches', factory=list)  #: List of ablated areas.
-    _obstacles: list[geometry.Polygon] = attrs.field(alias='_obstacles', factory=list)  #: List of forbidden areas.
-    _ports: list[tuple[float, float]] = attrs.field(alias='_ports', factory=list)  #: List of signal ports.
+    _id: str = attrs.field(alias="_id", default="PL")  #: PatchLayer ID.
+    _heaters: list[geometry.Polygon] = attrs.field(alias="_heaters", factory=list)  #: List of heater films.
+    _contacts: list[geometry.Polygon] = attrs.field(alias="_contacts", factory=list)  #: List of signal contacts.
+    _grounds: list[geometry.Polygon] = attrs.field(alias="_grounds", factory=list)  #: List of ground contacts.
+    _marks: list[geometry.Polygon] = attrs.field(alias="_marks", factory=list)  #: List of alignment marks.
+    _trenches: list[geometry.Polygon] = attrs.field(alias="_trenches", factory=list)  #: List of ablated areas.
+    _obstacles: list[geometry.Polygon] = attrs.field(alias="_obstacles", factory=list)  #: List of forbidden areas.
+    _ports: list[tuple[float, float]] = attrs.field(alias="_ports", factory=list)  #: List of signal ports.
 
     def __init__(self, **kwargs: Any) -> None:
         filtered: dict[str, Any] = {
@@ -79,7 +88,7 @@ class PatchLayer:
         self._check_side(self.ground_side)
 
     def __repr__(self) -> str:
-        return f'{self.__class__.__name__}@{id(self) & 0xFFFFFF:x}'
+        return f"{self.__class__.__name__}@{id(self) & 0xFFFFFF:x}"
 
     @classmethod
     def from_dict(cls: type[PatchLayer], param: dict[str, Any], **kwargs: Any | None) -> PatchLayer:
@@ -106,7 +115,7 @@ class PatchLayer:
         if kwargs:
             p.update(kwargs)
 
-        logger.debug(f'Create {cls.__name__} object from dictionary.')
+        logger.debug(f"Create {cls.__name__} object from dictionary.")
         return cls(**p)
 
     @classmethod
@@ -126,10 +135,10 @@ class PatchLayer:
         Instance of class.
         """
 
-        logger.info(f'Load {cls.__name__} object from pickle file.')
-        with open(pickle_file, 'rb') as f:
+        logger.info(f"Load {cls.__name__} object from pickle file.")
+        with open(pickle_file, "rb") as f:
             tmp = dill.load(f)
-            logger.debug(f'{f} file loaded.')
+            logger.debug(f"{f} file loaded.")
         return cls.from_dict(tmp)
 
     @property
@@ -246,21 +255,21 @@ class PatchLayer:
         """
         cols = flatten([columns])  # TrenchColumn is iterable, listcast would return its trenches
         if not all(isinstance(col, TrenchColumn) for col in cols):
-            logger.error(f'All the input objects must be of type TrenchColumn. Given {[type(col) for col in cols]}.')
+            logger.error(f"All the input objects must be of type TrenchColumn. Given {[type(col) for col in cols]}.")
             raise ValueError(
-                f'All the input objects must be of type TrenchColumn. Given {[type(col) for col in cols]}.'
+                f"All the input objects must be of type TrenchColumn. Given {[type(col) for col in cols]}."
             )
         if pads is not None and len(cols) != 1:
-            logger.error(f'Custom pads can be used with a single column, {len(cols)} were given.')
-            raise ValueError(f'Custom pads can be used with a single column, {len(cols)} were given.')
+            logger.error(f"Custom pads can be used with a single column, {len(cols)} were given.")
+            raise ValueError(f"Custom pads can be used with a single column, {len(cols)} were given.")
         side = self._check_side(self.ground_side if ground_side is None else ground_side)
 
         blocks = [self._block(col, side, remove) for col in cols]
         backup = attrs.evolve(self, **{k: list(getattr(self, k)) for k in self._shapes})
         for block in blocks:
-            self._heaters.append(block['film'])
-            self._trenches.extend(block['trenches'])
-            self._ports.extend(block['ports'])
+            self._heaters.append(block["film"])
+            self._trenches.extend(block["trenches"])
+            self._ports.extend(block["ports"])
 
         try:
             if wire:
@@ -273,7 +282,7 @@ class PatchLayer:
             for k in self._shapes:
                 setattr(self, k, getattr(backup, k))
             raise
-        logger.debug(f'Added {sum(len(b["ports"]) for b in blocks)} resistors.')
+        logger.debug(f"Added {sum(len(b['ports']) for b in blocks)} resistors.")
 
     def connect(
         self,
@@ -324,12 +333,12 @@ class PatchLayer:
             if path is not None:
                 break
         if path is None:
-            logger.error(f'No path found between {start} and {stop}.')
-            raise ValueError(f'No path found between {start} and {stop}.')
-        contact: geometry.Polygon = unary_union([*same, path.buffer(w / 2, cap_style='square', join_style='mitre')])
+            logger.error(f"No path found between {start} and {stop}.")
+            raise ValueError(f"No path found between {start} and {stop}.")
+        contact: geometry.Polygon = unary_union([*same, path.buffer(w / 2, cap_style="square", join_style="mitre")])
         self._contacts = [c for c in self._contacts if c.distance(ends) >= 1e-6]
         self._contacts.append(contact)
-        logger.debug(f'Connected {start} to {stop}, the path is {path.length:.3f} mm long.')
+        logger.debug(f"Connected {start} to {stop}, the path is {path.length:.3f} mm long.")
         return contact
 
     def add_pad(self, position: tuple[float, float]) -> geometry.Polygon:
@@ -349,7 +358,7 @@ class PatchLayer:
         self._contacts.append(pad)
         return pad
 
-    def add_patch(self, shape: geometry.Polygon, layer: str = 'contact') -> None:
+    def add_patch(self, shape: geometry.Polygon, layer: str = "contact") -> None:
         """Add a custom patch.
 
         Parameters
@@ -363,13 +372,17 @@ class PatchLayer:
         -------
         None.
         """
-        layers = {'contact': self._contacts, 'ground': self._grounds, 'heater': self._heaters}
+        layers = {
+            "contact": self._contacts,
+            "ground": self._grounds,
+            "heater": self._heaters,
+        }
         if layer not in layers:
-            logger.error(f'Layer must be one of {list(layers)}. Given {layer}.')
-            raise ValueError(f'Layer must be one of {list(layers)}. Given {layer}.')
+            logger.error(f"Layer must be one of {list(layers)}. Given {layer}.")
+            raise ValueError(f"Layer must be one of {list(layers)}. Given {layer}.")
         if not isinstance(shape, geometry.Polygon) or shape.is_empty or not shape.is_valid:
-            logger.error('The patch must be a valid Polygon.')
-            raise ValueError('The patch must be a valid Polygon.')
+            logger.error("The patch must be a valid Polygon.")
+            raise ValueError("The patch must be a valid Polygon.")
         layers[layer].append(shape)
 
     def add_obstacle(self, shape: geometry.Polygon) -> None:
@@ -408,11 +421,11 @@ class PatchLayer:
     # Private interface
     @property
     def _shapes(self) -> list[str]:
-        return ['_heaters', '_contacts', '_grounds', '_marks', '_trenches', '_ports']
+        return ["_heaters", "_contacts", "_grounds", "_marks", "_trenches", "_ports"]
 
     @staticmethod
     def _check_side(side: str) -> str:
-        if side not in ('left', 'right'):
+        if side not in ("left", "right"):
             logger.error(f'The ground side must be either "left" or "right". Given {side}.')
             raise ValueError(f'The ground side must be either "left" or "right". Given {side}.')
         return side
@@ -451,8 +464,8 @@ class PatchLayer:
             Film, trenches, signal ports, contacts necks and direction of the signals for the given column.
         """
         if len(column.trench_list) < 2:
-            logger.error('At least two trenches are needed to define a heater.')
-            raise ValueError('At least two trenches are needed to define a heater.')
+            logger.error("At least two trenches are needed to define a heater.")
+            raise ValueError("At least two trenches are needed to define a heater.")
 
         # The laser removes glass also outside the toolpath
         trenches = [t.block.simplify(1e-5).buffer(column.beam_waist) for t in column.trench_list]
@@ -460,8 +473,8 @@ class PatchLayer:
         xmin, ymin, xmax, ymax = ablated.bounds
 
         # Signals point toward the negative x-axis if the ground is on the right
-        sgn = -1 if side == 'right' else 1
-        xs, xg = (xmin, xmax) if side == 'right' else (xmax, xmin)
+        sgn = -1 if side == "right" else 1
+        xs, xg = (xmin, xmax) if side == "right" else (xmax, xmin)
         film = geometry.box(
             min(xs - sgn * self.film_inset, xg - sgn * self.film_overhang),
             ymin - self.film_margin,
@@ -475,7 +488,7 @@ class PatchLayer:
         glass = geometry.box(xmin + tip, ymin - 1, xmax - tip, ymax + 1).difference(ablated)
         bridges = [
             g
-            for g in getattr(glass, 'geoms', [glass])
+            for g in getattr(glass, "geoms", [glass])
             if g.area > 1e-6 and sum(g.distance(t) < 1e-6 for t in trenches) >= 2
         ]
 
@@ -490,26 +503,26 @@ class PatchLayer:
                 widths.append(cut.bounds[3] - cut.bounds[1])
             y = centerline[-1][1]
             path = geometry.LineString([*centerline, (xs + sgn * self.lead_width, y)])
-            necks.append(path.buffer(min(self.neck_width, 0.85 * min(widths)) / 2, cap_style='flat'))
+            necks.append(path.buffer(min(self.neck_width, 0.85 * min(widths)) / 2, cap_style="flat"))
             ports.append((xs + sgn * self.lead_width / 2, y))
             centers.append(y)
 
         order = [int(i) for i in np.argsort(centers)]
         removed = set() if remove is None else {order[i] for i in listcast(remove)}
         for i in removed:
-            film = film.difference(bridges[i].buffer(1.5 * column.beam_waist, join_style='mitre'))
+            film = film.difference(bridges[i].buffer(1.5 * column.beam_waist, join_style="mitre"))
         if isinstance(film, geometry.MultiPolygon):
             film = max(film.geoms, key=lambda g: g.area)
         order = [i for i in order if i not in removed]
 
         return {
-            'film': film,
-            'trenches': trenches,
-            'ports': [ports[i] for i in order],
-            'necks': [necks[i] for i in order],
-            'bounds': (xmin, ymin, xmax, ymax),
-            'edges': (xs, xg),
-            'sgn': sgn,
+            "film": film,
+            "trenches": trenches,
+            "ports": [ports[i] for i in order],
+            "necks": [necks[i] for i in order],
+            "bounds": (xmin, ymin, xmax, ymax),
+            "edges": (xs, xg),
+            "sgn": sgn,
         }
 
     def _wire(self, blocks: list[dict[str, Any]], pads: list[tuple[float, float]] | None) -> None:
@@ -530,21 +543,21 @@ class PatchLayer:
         None.
         """
         for block in blocks:
-            block['pads'] = self._pad_positions(block, self.pad_pitch) if pads is None else self._sort_pads(block, pads)
-            block['ground'] = self._ground(block, self.pad_pitch)
-            block['marks'] = self._corner_marks(block) if self.corner_marks else []
+            block["pads"] = self._pad_positions(block, self.pad_pitch) if pads is None else self._sort_pads(block, pads)
+            block["ground"] = self._ground(block, self.pad_pitch)
+            block["marks"] = self._corner_marks(block) if self.corner_marks else []
 
         # Pads and grounds have a fixed position, if they do not fit neither will the contacts
         fixed = self._contacts + self._grounds + self._marks
         error = self._first_error(fixed + self._frame(blocks))
         if error is not None:
             if pads is None:
-                error += f' {self._suggest_pitch(blocks, fixed)}'
+                error += f" {self._suggest_pitch(blocks, fixed)}"
             logger.error(error)
             raise ValueError(error)
 
-        self._grounds.extend(b['ground'] for b in blocks)
-        self._marks.extend(m for b in blocks for m in b['marks'])
+        self._grounds.extend(b["ground"] for b in blocks)
+        self._marks.extend(m for b in blocks for m in b["marks"])
         fixed = self._contacts + self._grounds + self._marks
 
         # Regular fan-out, use the largest distance between the bends that fits in the available space
@@ -554,22 +567,22 @@ class PatchLayer:
             for step in steps if self.fan_step is None else [self.fan_step]:
                 fans = [self._fan(b, step) for b in blocks]
                 if all(fans) and self._first_error(fixed + flatten(fans)) is None:
-                    logger.debug(f'The distance between the bends of the contacts is {step} mm.')
+                    logger.debug(f"The distance between the bends of the contacts is {step} mm.")
                     self._contacts.extend(flatten(fans))
                     return None
 
             # Keep the fan-out in the blocks where it fits
             for block in blocks:
-                other = [self._pad(*p) for b in blocks if b is not block for p in b['pads']]
+                other = [self._pad(*p) for b in blocks if b is not block for p in b["pads"]]
                 for step in steps if self.fan_step is None else [self.fan_step]:
                     fan = self._fan(block, step)
                     if fan and self._first_error(self._contacts + self._grounds + self._marks + other + fan) is None:
                         self._contacts.extend(fan)
-                        block['done'] = True
+                        block["done"] = True
                         break
 
-        blocks = [b for b in blocks if not b.get('done')]
-        logger.debug(f'Fan-out not possible in {len(blocks)} blocks, search for the shortest paths.')
+        blocks = [b for b in blocks if not b.get("done")]
+        logger.debug(f"Fan-out not possible in {len(blocks)} blocks, search for the shortest paths.")
         self._route(blocks)
 
     def _route(self, blocks: list[dict[str, Any]]) -> None:
@@ -577,17 +590,17 @@ class PatchLayer:
 
         The contacts are sorted from the closest to the farthest pad, in this way the paths never cross each other.
         """
-        links = [(b, port, pad) for b in blocks for port, pad in zip(b['ports'], b['pads'])]
+        links = [(b, port, pad) for b in blocks for port, pad in zip(b["ports"], b["pads"])]
         self._contacts.extend(stub for b in blocks for stub in self._stubs(b))
         self._contacts.extend(self._pad(*pad) for _, _, pad in links)
 
-        links.sort(key=lambda link: abs(link[2][0] - link[0]['edges'][0]))
+        links.sort(key=lambda link: abs(link[2][0] - link[0]["edges"][0]))
         for block, port, pad in links:
             self.connect(
                 port,
                 pad,
-                start_dir='W' if block['sgn'] < 0 else 'E',
-                stop_dir='N' if pad[1] > port[1] else 'S',
+                start_dir="W" if block["sgn"] < 0 else "E",
+                stop_dir="N" if pad[1] > port[1] else "S",
             )
 
     def _stubs(self, block: dict[str, Any]) -> list[geometry.Polygon]:
@@ -595,13 +608,13 @@ class PatchLayer:
         r = self.lead_width / 2
         return [
             unary_union([neck, geometry.box(x - r, y - r, x + r, y + r)])
-            for neck, (x, y) in zip(block['necks'], block['ports'])
+            for neck, (x, y) in zip(block["necks"], block["ports"])
         ]
 
     @staticmethod
     def _port_pitch(block: dict[str, Any]) -> float:
         """Minimum distance between the ports of a block."""
-        y = [p[1] for p in block['ports']]
+        y = [p[1] for p in block["ports"]]
         return float(np.min(np.diff(y))) if len(y) > 1 else 0.080
 
     def _offset(self) -> float:
@@ -613,22 +626,22 @@ class PatchLayer:
 
         The outermost ports are connected to the pads closest to the column.
         """
-        n = len(block['ports'])
+        n = len(block["ports"])
         n_down = n // 2
         ypad = self.pad_margin + self._pad_box()[1] / 2
-        x = [block['edges'][0] + block['sgn'] * (self._offset() + k * pitch) for k in range(n)]
+        x = [block["edges"][0] + block["sgn"] * (self._offset() + k * pitch) for k in range(n)]
         bottom = [(x[k], ypad) for k in range(n_down)]
         top = [(x[k], self.samplesize[1] - ypad) for k in range(n - n_down)]
         return bottom + top[::-1]
 
     def _sort_pads(self, block: dict[str, Any], pads: list[tuple[float, float]]) -> list[tuple[float, float]]:
         """Assign custom pads to the ports of the block without crossings."""
-        if len(pads) != len(block['ports']):
-            logger.error(f'{len(block["ports"])} pads are needed, {len(pads)} were given.')
-            raise ValueError(f'{len(block["ports"])} pads are needed, {len(pads)} were given.')
-        yc = (block['bounds'][1] + block['bounds'][3]) / 2
+        if len(pads) != len(block["ports"]):
+            logger.error(f"{len(block['ports'])} pads are needed, {len(pads)} were given.")
+            raise ValueError(f"{len(block['ports'])} pads are needed, {len(pads)} were given.")
+        yc = (block["bounds"][1] + block["bounds"][3]) / 2
         # Pads from the ground side to the signal side
-        srt = sorted(((float(x), float(y)) for x, y in pads), key=lambda p: block['sgn'] * p[0])
+        srt = sorted(((float(x), float(y)) for x, y in pads), key=lambda p: block["sgn"] * p[0])
         return [p for p in srt if p[1] < yc] + [p for p in srt if p[1] >= yc][::-1]
 
     def _ground(self, block: dict[str, Any], pitch: float) -> geometry.Polygon:
@@ -637,12 +650,12 @@ class PatchLayer:
         The ground is connected to one side of the column. The two arms are bent above and below the column, so that
         they are next to the first pad, and reach the edges of the sample.
         """
-        (xs, xg), sgn, w = block['edges'], block['sgn'], self.ground_width
+        (xs, xg), sgn, w = block["edges"], block["sgn"], self.ground_width
         pad = self._pad_box()[0]
         x_arm = xs + sgn * (self._offset() - pad / 2 - max(self.min_gap, pitch - pad) - w / 2)
         x_col = xg - sgn * (self.clearance + w / 2)
         shift = self.film_margin + self.min_gap + w / 2 * math.tan(math.pi / 8)
-        y0, y1 = block['bounds'][1] - shift, block['bounds'][3] + shift
+        y0, y1 = block["bounds"][1] - shift, block["bounds"][3] + shift
         dy = abs(x_col - x_arm)
         path = geometry.LineString(
             [
@@ -655,14 +668,14 @@ class PatchLayer:
             ]
         )
         if y0 - dy < self.pad_margin or y1 + dy > self.samplesize[1] - self.pad_margin:
-            logger.error('The sample is too small to place the ground contact.')
-            raise ValueError('The sample is too small to place the ground contact.')
-        return path.buffer(w / 2, cap_style='flat', join_style='mitre')
+            logger.error("The sample is too small to place the ground contact.")
+            raise ValueError("The sample is too small to place the ground contact.")
+        return path.buffer(w / 2, cap_style="flat", join_style="mitre")
 
     def _corner_marks(self, block: dict[str, Any]) -> list[geometry.Polygon]:
         """L-shaped marks, their sides are aligned with the corners of the column on the signal side."""
-        xs, sgn = block['edges'][0], block['sgn']
-        _, ymin, _, ymax = block['bounds']
+        xs, sgn = block["edges"][0], block["sgn"]
+        _, ymin, _, ymax = block["bounds"]
         size, w = 0.100, 0.020
         shift = self.film_margin + self.min_gap
         marks = []
@@ -682,15 +695,15 @@ class PatchLayer:
         list[geometry.Polygon]
             Contacts of the block. The list is empty if the pads cannot be reached.
         """
-        xs, sgn = block['edges'][0], block['sgn']
-        n = len(block['ports'])
+        xs, sgn = block["edges"][0], block["sgn"]
+        n = len(block["ports"])
         n_down = n // 2
         half_pad = self._pad_box()[1] / 2
         gap = self.pad_pitch - self.trunk_width
         trunk = self.trunk_width if gap >= self.min_gap else self.lead_width
 
         contacts = []
-        for i, ((x, y), neck, (xp, yp)) in enumerate(zip(block['ports'], block['necks'], block['pads'])):
+        for i, ((x, y), neck, (xp, yp)) in enumerate(zip(block["ports"], block["necks"], block["pads"])):
             k, s = (i, -1) if i < n_down else (n - 1 - i, 1)
             x_bend = xs + sgn * (1.5 * self.lead_width + k * step)
             dy = sgn * (xp - x_bend)
@@ -708,26 +721,33 @@ class PatchLayer:
                     (xp - trunk / 2, y_bend + s * 1.5 * trunk),
                 ]
             )
-            lead = lead.buffer(self.lead_width / 2, cap_style='flat', join_style='mitre')
+            lead = lead.buffer(self.lead_width / 2, cap_style="flat", join_style="mitre")
             contacts.append(unary_union([neck, lead, taper, self._pad(xp, yp)]))
         return contacts
 
     def _frame(self, blocks: list[dict[str, Any]]) -> list[geometry.Polygon]:
         """Shapes of the blocks whose position does not depend on the contacts."""
-        shapes = [self._pad(*p) for b in blocks for p in b['pads']]
-        return shapes + [b['ground'] for b in blocks] + [m for b in blocks for m in b['marks']]
+        shapes = [self._pad(*p) for b in blocks for p in b["pads"]]
+        return shapes + [b["ground"] for b in blocks] + [m for b in blocks for m in b["marks"]]
 
     def _suggest_pitch(self, blocks: list[dict[str, Any]], fixed: list[geometry.Polygon]) -> str:
         """Find the largest pad pitch that fits in the available space."""
         low = self._pad_box()[0] + self.min_gap
         for pitch in np.arange(math.floor(self.pad_pitch * 1e3) - 1, math.ceil(low * 1e3) - 1, -1) / 1e3:
             try:
-                trial = [{**b, 'pads': self._pad_positions(b, pitch), 'ground': self._ground(b, pitch)} for b in blocks]
+                trial = [
+                    {
+                        **b,
+                        "pads": self._pad_positions(b, pitch),
+                        "ground": self._ground(b, pitch),
+                    }
+                    for b in blocks
+                ]
             except ValueError:
                 continue
             if self._first_error(fixed + self._frame(trial)) is None:
-                return f'The largest pad pitch that fits is {pitch:.3f} mm.'
-        return 'Pads do not fit with any pitch, use smaller pads or increase the distance between the columns.'
+                return f"The largest pad pitch that fits is {pitch:.3f} mm."
+        return "Pads do not fit with any pitch, use smaller pads or increase the distance between the columns."
 
     def _first_error(self, shapes: list[geometry.Polygon]) -> str | None:
         """Description of the first error found in a list of contacts, None if there are no errors."""
@@ -736,32 +756,35 @@ class PatchLayer:
         tree = shapely.STRtree(shapes)
 
         # Distance between contacts
-        i, j = tree.query(shapes, predicate='dwithin', distance=self.min_gap - 1e-6)
+        i, j = tree.query(shapes, predicate="dwithin", distance=self.min_gap - 1e-6)
         for a, b in zip(i[i < j], j[i < j]):
             p, _ = nearest_points(shapes[a], shapes[b])
             gap = shapes[a].distance(shapes[b])
             return (
-                f'Two contacts are {gap * 1e3:.1f} um apart at ({p.x:.3f}, {p.y:.3f}), '
-                f'the minimum gap is {self.min_gap * 1e3:.1f} um.'
+                f"Two contacts are {gap * 1e3:.1f} um apart at ({p.x:.3f}, {p.y:.3f}), "
+                f"the minimum gap is {self.min_gap * 1e3:.1f} um."
             )
 
         # Overlap with trenches and obstacles
-        for name, areas in (('a trench', self._trenches), ('an obstacle', self._obstacles)):
+        for name, areas in (
+            ("a trench", self._trenches),
+            ("an obstacle", self._obstacles),
+        ):
             if not areas:
                 continue
-            i, j = tree.query(areas, predicate='intersects')
+            i, j = tree.query(areas, predicate="intersects")
             for a, b in zip(i, j):
                 overlap = areas[a].intersection(shapes[b])
                 if overlap.area > 1e-8:
                     p = overlap.representative_point()
-                    return f'A contact overlaps {name} at ({p.x:.3f}, {p.y:.3f}).'
+                    return f"A contact overlaps {name} at ({p.x:.3f}, {p.y:.3f})."
 
         # Borders of the sample
         sample = geometry.box(0, 0, *self.samplesize).buffer(1e-6)
         for shape in shapes:
             if not sample.contains(shape):
                 p = shape.difference(sample).representative_point()
-                return f'A contact is outside the sample at ({p.x:.3f}, {p.y:.3f}).'
+                return f"A contact is outside the sample at ({p.x:.3f}, {p.y:.3f})."
         return None
 
     def _shortest_path(
@@ -803,8 +826,8 @@ class PatchLayer:
         """
         for direction in (start_dir, stop_dir):
             if direction is not None and direction not in COMPASS:
-                logger.error(f'Direction must be one of {list(COMPASS)}. Given {direction}.')
-                raise ValueError(f'Direction must be one of {list(COMPASS)}. Given {direction}.')
+                logger.error(f"Direction must be one of {list(COMPASS)}. Given {direction}.")
+                raise ValueError(f"Direction must be one of {list(COMPASS)}. Given {direction}.")
 
         # The grid contains the starting point and covers the area around the two points
         xy = np.array([start, stop], dtype=np.float64)
@@ -822,7 +845,7 @@ class PatchLayer:
         near = [s for s in contacts if s.intersects(area)]
         solid = [s for s in self._trenches + self._obstacles if s.intersects(area)]
         extra = reach - math.sqrt(max(reach**2 - res**2 / 8, 0.0))
-        gx, gy = np.meshgrid(np.arange(2 * nx - 1), np.arange(2 * ny - 1), indexing='ij')
+        gx, gy = np.meshgrid(np.arange(2 * nx - 1), np.arange(2 * ny - 1), indexing="ij")
         px, py = origin[0] + gx * res / 2, origin[1] + gy * res / 2
         blocked = np.zeros(gx.shape, dtype=bool)
         if near:
@@ -835,7 +858,7 @@ class PatchLayer:
             blocked |= shapely.contains_xy(forbidden, px, py)
 
         # Build the graph
-        ix, iy = (a.ravel() for a in np.meshgrid(np.arange(nx), np.arange(ny), indexing='ij'))
+        ix, iy = (a.ravel() for a in np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij"))
         rows, cols, costs = [], [], []
         for d_out, (dx, dy) in enumerate(DIRECTIONS):
             jx, jy = ix + dx, iy + dy
@@ -855,8 +878,8 @@ class PatchLayer:
         # If the initial direction is given, the first step is straight
         first_xy = n_low if start_dir is None else n_low + DIRECTIONS[COMPASS[start_dir]]
         if np.any(first_xy < 0) or np.any(first_xy >= (nx, ny)):
-            logger.error(f'The path from {start} goes outside the sample.')
-            raise ValueError(f'The path from {start} goes outside the sample.')
+            logger.error(f"The path from {start} goes outside the sample.")
+            raise ValueError(f"The path from {start} goes outside the sample.")
         first = 8 * (first_xy[0] * ny + first_xy[1])
         kx, ky = np.clip(np.rint((xy[1] - origin) / res), 0, [nx - 1, ny - 1]).astype(int)
         last = 8 * (kx * ny + ky)
@@ -907,15 +930,24 @@ def main() -> None:
     from femto.curves import sin
     from femto.device import Device
     from femto.marker import Marker
-    from femto.patch import PatchLayer  # Device does not recognize the class defined in __main__
+    from femto.patch import (
+        PatchLayer,
+    )  # Device does not recognize the class defined in __main__
     from femto.waveguide import Waveguide
 
     # Data
-    param_wg = ddict(speed=20, radius=15, pitch=0.080, int_dist=0.007, arm_length=1.5, samplesize=(40, 15))
-    param_tc = ddict(length=1.0, y_min=7.12, y_max=7.12 + 8 * param_wg['pitch'])
+    param_wg = ddict(
+        speed=20,
+        radius=15,
+        pitch=0.080,
+        int_dist=0.007,
+        arm_length=1.5,
+        samplesize=(40, 15),
+    )
+    param_tc = ddict(length=1.0, y_min=7.12, y_max=7.12 + 8 * param_wg["pitch"])
     param_pl = ddict(samplesize=(40, 15), pad_pitch=0.500, pad_size=(0.350, 2.0))
     param_mk = ddict(scan=1, speed=2, speed_pos=5, speed_closed=5, depth=0.0)
-    param_gc = ddict(filename='heaters.pgm', laser='PHAROS', samplesize=(40, 15))
+    param_gc = ddict(filename="heaters.pgm", laser="PHAROS", samplesize=(40, 15))
 
     # Waveguides
     x_c: list[float] = []
@@ -928,7 +960,7 @@ def main() -> None:
             x_0 = wg.lastx
             wg.mzi(dy=(-1) ** i * wg.dy_bend, dz=0, fx=sin)
             x_c.append((x_0 + wg.lastx) / 2)
-        wg.linear([42, None, None], mode='ABS')
+        wg.linear([42, None, None], mode="ABS")
         wg.end()
 
     # Trenches
@@ -948,14 +980,14 @@ def main() -> None:
 
     # Export
     chip = Device(**param_gc)
-    chip.add(mzis, layer='waveguides')
-    chip.add(columns, layer='trenches')
-    chip.add([cross, vernier], layer='markers')
-    chip.add(pl, layer='heaters')
-    chip.plot2d(show=False)
-    chip.save('heaters.html')
+    chip.add(mzis, layer="waveguides")
+    chip.add(columns, layer="trenches")
+    chip.add([cross, vernier], layer="markers")
+    chip.add(pl, layer="heaters")
+    chip.plot3d(show=False)
+    chip.save("heaters.html")
     chip.gds()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
