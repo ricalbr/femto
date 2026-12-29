@@ -5,11 +5,13 @@ import pathlib
 from contextlib import nullcontext as does_not_raise
 from pathlib import Path
 
+import numpy as np
 import openpyxl
 import pytest
 from femto.curves import sin
 from femto.device import Cell
 from femto.device import Device
+from femto.device import Layer
 from femto.helpers import delete_folder
 from femto.helpers import flatten
 from femto.marker import Marker
@@ -91,8 +93,8 @@ def device(gc_param) -> Device:
 
 
 @pytest.fixture
-def cell() -> Cell:
-    return Cell()
+def cell() -> Layer:
+    return Layer()
 
 
 # Cell
@@ -124,7 +126,7 @@ def test_cell_init(cell) -> None:
     ],
 )
 def test_cell_rename(name, exp) -> None:
-    cell = Cell(name=name)
+    cell = Layer(name=name)
     assert cell.name == exp
 
 
@@ -140,8 +142,8 @@ def test_cell_rename(name, exp) -> None:
     ],
 )
 def test_cell_repr(name, exp) -> None:
-    cell = Cell(name=name)
-    assert cell.__repr__() == f'Cell {exp}'
+    cell = Layer(name=name)
+    assert cell.__repr__() == f'Layer {exp}'
 
 
 def test_cell_objects_empty(cell) -> None:
@@ -177,11 +179,11 @@ def test_cell_objects(cell, list_wg, list_mk) -> None:
 )
 def test_cell_parse_objects_raise(cell, inp, expectation) -> None:
     with expectation:
-        cell.parse_objects(inp)
+        cell.add(inp)
 
 
 def test_cell_add(list_wg, list_mk, list_tcol) -> None:
-    cell = Cell()
+    cell = Layer()
     cell.add(list_wg)
     assert cell.objects[Waveguide] == list_wg
     assert cell.objects[TrenchColumn] == []
@@ -190,7 +192,7 @@ def test_cell_add(list_wg, list_mk, list_tcol) -> None:
     assert cell.objects[NasuWaveguide] == []
     del cell
 
-    cell = Cell()
+    cell = Layer()
     cell.add(list_wg)
     assert cell.objects[Waveguide] == list_wg
     assert cell.objects[TrenchColumn] == []
@@ -210,7 +212,7 @@ def test_cell_add(list_wg, list_mk, list_tcol) -> None:
     assert cell.objects[NasuWaveguide] == []
     del cell
 
-    cell = Cell()
+    cell = Layer()
     cell.add(list_wg)
     cell.add(list_mk)
     cell.add(list_tcol)
@@ -220,7 +222,7 @@ def test_cell_add(list_wg, list_mk, list_tcol) -> None:
     assert cell.objects[NasuWaveguide] == []
     del cell
 
-    cell = Cell()
+    cell = Layer()
     cell.add(list_wg)
     cell.add(list_mk)
     cell.add(list_wg)
@@ -241,7 +243,7 @@ def test_cell_add(list_wg, list_mk, list_tcol) -> None:
         ([Marker(), [Waveguide(), Waveguide()]], does_not_raise()),
         ([Trench(Polygon()), Waveguide()], pytest.raises(TypeError)),
         ([], does_not_raise()),
-        ([1, 2, Waveguide(), Marker], pytest.raises(ValueError)),
+        ([1, 2, Waveguide(), Marker], pytest.raises(TypeError)),
     ],
 )
 def test_cell_ass_raise(cell, inp, expectation) -> None:
@@ -251,18 +253,16 @@ def test_cell_ass_raise(cell, inp, expectation) -> None:
 
 # Device
 def test_device_init(device, gc_param) -> None:
-    assert device.cells_collection == {}
+    assert device.layers == {}
     assert device.fig is None
     assert device.fabrication_time == 0.0
 
     assert device._param == gc_param
-    assert device._print_angle_warning is True
-    assert device._print_base_cell_warning is True
 
 
 def test_device_from_dict(device, gc_param) -> None:
     dev = Device.from_dict(gc_param)
-    assert dev.cells_collection == device.cells_collection
+    assert dev.layers == device.layers
     assert dev._param == device._param
     assert dev._param == gc_param
     assert dev.fig is device.fig
@@ -275,135 +275,135 @@ def test_device_from_dict_w_kwargs(device, gc_param) -> None:
     param = device._param
     param.update({'filename': 'test_kwargs', 'flip_x': True})
 
-    assert dev.cells_collection == device.cells_collection
+    assert dev.layers == device.layers
     assert dev._param == param
     assert dev.fig is device.fig
     assert dev.fabrication_time == dev.fabrication_time
 
 
 def test_device_keys(device) -> None:
-    c1 = Cell(name='name1')
-    c2 = Cell(name='name2')
-    c3 = Cell(name='name3')
-    c4 = Cell(name='name4')
+    c1 = Layer(name='name1')
+    c2 = Layer(name='name2')
+    c3 = Layer(name='name3')
+    c4 = Layer(name='name4')
 
     device.add([c1, c2, c3, c4])
     assert device.keys == ['name1', 'name2', 'name3', 'name4']
 
 
 def test_device_remove_cell(device, cell) -> None:
-    c2 = Cell(name='c2')
-    c3 = Cell(name='c3')
-    device.add_cell(cell)
-    device.add_cell(c2)
-    device.add_cell(c3)
+    c2 = Layer(name='c2')
+    c3 = Layer(name='c3')
+    device.add(cell)
+    device.add(c2)
+    device.add(c3)
 
-    device.remove_cell(c2)
-    assert 'c2' not in device.cells_collection.keys()
+    device.remove(c2.name)
+    assert 'c2' not in device.layers.keys()
 
-    device.remove_cell(c3)
-    assert 'c3' not in device.cells_collection.keys()
+    device.remove(c3.name)
+    assert 'c3' not in device.layers.keys()
 
-    device.remove_cell(cell)
-    assert cell.name not in device.cells_collection.keys()
-    assert list(device.cells_collection.keys()) == []
+    device.remove(cell.name)
+    assert cell.name not in device.layers.keys()
+    assert list(device.layers.keys()) == []
 
 
 def test_device_remove_cell_not_present(device, cell) -> None:
-    c2 = Cell(name='c2')
-    c3 = Cell(name='c3')
-    device.add_cell(c2)
-    device.add_cell(c3)
+    c2 = Layer(name='c2')
+    c3 = Layer(name='c3')
+    device.add(c2)
+    device.add(c3)
 
     with pytest.raises(KeyError):
-        device.remove_cell(cell)
+        device.remove(cell.name)
 
 
 def test_device_add_cell_same_name(device, cell) -> None:
     c2 = cell
     with pytest.raises(KeyError):
-        device.add_cell(cell)
-        device.add_cell(c2)
+        device.add(cell)
+        device.add(c2)
 
 
 def test_device_add_cell(device, cell, list_tcol, list_wg) -> None:
-    c2 = Cell(name='new')
+    c2 = Layer(name='new')
     c2.add(list_wg)
     device.add(list_tcol)
 
-    device.add_cell(c2)
-    assert len(device.cells_collection.values()) == 2
-    assert all(keys in ['base', 'new'] for keys in device.cells_collection.keys())
+    device.add(c2)
+    assert len(device.layers.values()) == 2
+    assert all(keys in ['base', 'new'] for keys in device.layers.keys())
 
-    assert device.cells_collection['base'].objects[Waveguide] == []
-    assert device.cells_collection['base'].objects[NasuWaveguide] == []
-    assert device.cells_collection['base'].objects[Marker] == []
-    assert device.cells_collection['base'].objects[TrenchColumn] == list_tcol
+    assert device.layers['base'].objects[Waveguide] == []
+    assert device.layers['base'].objects[NasuWaveguide] == []
+    assert device.layers['base'].objects[Marker] == []
+    assert device.layers['base'].objects[TrenchColumn] == list_tcol
 
-    assert device.cells_collection['new'].objects[Waveguide] == list_wg
-    assert device.cells_collection['new'].objects[NasuWaveguide] == []
-    assert device.cells_collection['new'].objects[Marker] == []
-    assert device.cells_collection['new'].objects[TrenchColumn] == []
+    assert device.layers['new'].objects[Waveguide] == list_wg
+    assert device.layers['new'].objects[NasuWaveguide] == []
+    assert device.layers['new'].objects[Marker] == []
+    assert device.layers['new'].objects[TrenchColumn] == []
 
 
 def test_device_add_to_cell(device, cell, list_wg, list_mk) -> None:
-    c2 = Cell(name='new')
+    c2 = Layer(name='new')
     c2.add(list_wg)
     device.add(c2)
 
-    assert device.cells_collection['new'].objects[Waveguide] == list_wg
-    assert device.cells_collection['new'].objects[NasuWaveguide] == []
-    assert device.cells_collection['new'].objects[Marker] == []
-    assert device.cells_collection['new'].objects[TrenchColumn] == []
+    assert device.layers['new'].objects[Waveguide] == list_wg
+    assert device.layers['new'].objects[NasuWaveguide] == []
+    assert device.layers['new'].objects[Marker] == []
+    assert device.layers['new'].objects[TrenchColumn] == []
 
-    device.add_to_cell(key=c2.name, obj=list_mk)
-    assert len(device.cells_collection.values()) == 1
-    assert list(device.cells_collection.keys()) == ['new']
+    device.add(list_mk, layer=c2.name)
+    assert len(device.layers.values()) == 1
+    assert list(device.layers.keys()) == ['new']
 
-    assert device.cells_collection['new'].objects[Waveguide] == list_wg
-    assert device.cells_collection['new'].objects[NasuWaveguide] == []
-    assert device.cells_collection['new'].objects[Marker] == list_mk
-    assert device.cells_collection['new'].objects[TrenchColumn] == []
+    assert device.layers['new'].objects[Waveguide] == list_wg
+    assert device.layers['new'].objects[NasuWaveguide] == []
+    assert device.layers['new'].objects[Marker] == list_mk
+    assert device.layers['new'].objects[TrenchColumn] == []
 
 
 def test_device_add_to_non_existing_cell(device, cell, list_wg, list_mk) -> None:
-    c2 = Cell(name='new')
+    c2 = Layer(name='new')
     c2.add(list_wg)
     device.add(c2)
 
-    assert device.cells_collection['new'].objects[Waveguide] == list_wg
-    assert device.cells_collection['new'].objects[NasuWaveguide] == []
-    assert device.cells_collection['new'].objects[Marker] == []
-    assert device.cells_collection['new'].objects[TrenchColumn] == []
+    assert device.layers['new'].objects[Waveguide] == list_wg
+    assert device.layers['new'].objects[NasuWaveguide] == []
+    assert device.layers['new'].objects[Marker] == []
+    assert device.layers['new'].objects[TrenchColumn] == []
 
-    device.add_to_cell(key='new2', obj=list_mk)
-    assert len(device.cells_collection.values()) == 2
-    assert list(device.cells_collection.keys()) == ['new', 'new2']
+    device.add(list_mk, layer='new2')
+    assert len(device.layers.values()) == 2
+    assert list(device.layers.keys()) == ['new', 'new2']
 
-    assert device.cells_collection['new2'].objects[Waveguide] == []
-    assert device.cells_collection['new2'].objects[NasuWaveguide] == []
-    assert device.cells_collection['new2'].objects[Marker] == list_mk
-    assert device.cells_collection['new2'].objects[TrenchColumn] == []
+    assert device.layers['new2'].objects[Waveguide] == []
+    assert device.layers['new2'].objects[NasuWaveguide] == []
+    assert device.layers['new2'].objects[Marker] == list_mk
+    assert device.layers['new2'].objects[TrenchColumn] == []
 
 
 def test_device_add_list_femtobjs(device, list_wg, list_mk, list_tcol) -> None:
     listone = flatten([list_wg, list_mk, list_tcol])
     device.add(listone)
 
-    assert device.cells_collection['base'].objects[Waveguide] == list_wg
-    assert device.cells_collection['base'].objects[NasuWaveguide] == []
-    assert device.cells_collection['base'].objects[Marker] == list_mk
-    assert device.cells_collection['base'].objects[TrenchColumn] == list_tcol
+    assert device.layers['base'].objects[Waveguide] == list_wg
+    assert device.layers['base'].objects[NasuWaveguide] == []
+    assert device.layers['base'].objects[Marker] == list_mk
+    assert device.layers['base'].objects[TrenchColumn] == list_tcol
 
 
 def test_device_add_list_femtobjs_multi(device, list_wg, list_mk, list_tcol) -> None:
     listone = flatten([list_wg, list_mk, list_tcol, list_wg, list_wg])
     device.add(listone)
 
-    assert device.cells_collection['base'].objects[Waveguide] == list_wg * 3
-    assert device.cells_collection['base'].objects[NasuWaveguide] == []
-    assert device.cells_collection['base'].objects[Marker] == list_mk
-    assert device.cells_collection['base'].objects[TrenchColumn] == list_tcol
+    assert device.layers['base'].objects[Waveguide] == list_wg * 3
+    assert device.layers['base'].objects[NasuWaveguide] == []
+    assert device.layers['base'].objects[Marker] == list_mk
+    assert device.layers['base'].objects[TrenchColumn] == list_tcol
 
 
 def test_device_add_single_femtobjs(device, list_wg, list_mk, list_tcol) -> None:
@@ -412,72 +412,72 @@ def test_device_add_single_femtobjs(device, list_wg, list_mk, list_tcol) -> None
     device.add(mk)
     device.add(tc)
 
-    assert device.cells_collection['base'].objects[Waveguide] == [wg]
-    assert device.cells_collection['base'].objects[NasuWaveguide] == []
-    assert device.cells_collection['base'].objects[Marker] == [mk]
-    assert device.cells_collection['base'].objects[TrenchColumn] == [tc]
+    assert device.layers['base'].objects[Waveguide] == [wg]
+    assert device.layers['base'].objects[NasuWaveguide] == []
+    assert device.layers['base'].objects[Marker] == [mk]
+    assert device.layers['base'].objects[TrenchColumn] == [tc]
 
 
 def test_device_add_single_cell(device) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     device.add(cell)
 
-    assert len(device.cells_collection.values()) == 1
-    assert list(device.cells_collection.keys()) == ['test']
-    assert device.cells_collection['test'].objects[Waveguide] == []
-    assert device.cells_collection['test'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test'].objects[Marker] == []
-    assert device.cells_collection['test'].objects[TrenchColumn] == []
+    assert len(device.layers.values()) == 1
+    assert list(device.layers.keys()) == ['test']
+    assert device.layers['test'].objects[Waveguide] == []
+    assert device.layers['test'].objects[NasuWaveguide] == []
+    assert device.layers['test'].objects[Marker] == []
+    assert device.layers['test'].objects[TrenchColumn] == []
 
 
 def test_device_add_single_cell_multi(device) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     device.add(cell)
-    cell = Cell(name='test1')
+    cell = Layer(name='test1')
     device.add(cell)
-    cell = Cell(name='test2')
+    cell = Layer(name='test2')
     device.add(cell)
 
-    assert len(device.cells_collection.values()) == 3
-    assert list(device.cells_collection.keys()) == ['test', 'test1', 'test2']
-    assert device.cells_collection['test'].objects[Waveguide] == []
-    assert device.cells_collection['test'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test'].objects[Marker] == []
-    assert device.cells_collection['test'].objects[TrenchColumn] == []
+    assert len(device.layers.values()) == 3
+    assert list(device.layers.keys()) == ['test', 'test1', 'test2']
+    assert device.layers['test'].objects[Waveguide] == []
+    assert device.layers['test'].objects[NasuWaveguide] == []
+    assert device.layers['test'].objects[Marker] == []
+    assert device.layers['test'].objects[TrenchColumn] == []
 
-    assert device.cells_collection['test1'].objects[Waveguide] == []
-    assert device.cells_collection['test1'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test1'].objects[Marker] == []
-    assert device.cells_collection['test1'].objects[TrenchColumn] == []
+    assert device.layers['test1'].objects[Waveguide] == []
+    assert device.layers['test1'].objects[NasuWaveguide] == []
+    assert device.layers['test1'].objects[Marker] == []
+    assert device.layers['test1'].objects[TrenchColumn] == []
 
-    assert device.cells_collection['test2'].objects[Waveguide] == []
-    assert device.cells_collection['test2'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test2'].objects[Marker] == []
-    assert device.cells_collection['test2'].objects[TrenchColumn] == []
+    assert device.layers['test2'].objects[Waveguide] == []
+    assert device.layers['test2'].objects[NasuWaveguide] == []
+    assert device.layers['test2'].objects[Marker] == []
+    assert device.layers['test2'].objects[TrenchColumn] == []
 
 
 def test_device_add_list_cell_multi(device) -> None:
-    cell1 = Cell(name='test')
-    cell2 = Cell(name='test1')
-    cell3 = Cell(name='test2')
+    cell1 = Layer(name='test')
+    cell2 = Layer(name='test1')
+    cell3 = Layer(name='test2')
     device.add([cell1, cell2, cell3])
 
-    assert len(device.cells_collection.values()) == 3
-    assert list(device.cells_collection.keys()) == ['test', 'test1', 'test2']
-    assert device.cells_collection['test'].objects[Waveguide] == []
-    assert device.cells_collection['test'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test'].objects[Marker] == []
-    assert device.cells_collection['test'].objects[TrenchColumn] == []
+    assert len(device.layers.values()) == 3
+    assert list(device.layers.keys()) == ['test', 'test1', 'test2']
+    assert device.layers['test'].objects[Waveguide] == []
+    assert device.layers['test'].objects[NasuWaveguide] == []
+    assert device.layers['test'].objects[Marker] == []
+    assert device.layers['test'].objects[TrenchColumn] == []
 
-    assert device.cells_collection['test1'].objects[Waveguide] == []
-    assert device.cells_collection['test1'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test1'].objects[Marker] == []
-    assert device.cells_collection['test1'].objects[TrenchColumn] == []
+    assert device.layers['test1'].objects[Waveguide] == []
+    assert device.layers['test1'].objects[NasuWaveguide] == []
+    assert device.layers['test1'].objects[Marker] == []
+    assert device.layers['test1'].objects[TrenchColumn] == []
 
-    assert device.cells_collection['test2'].objects[Waveguide] == []
-    assert device.cells_collection['test2'].objects[NasuWaveguide] == []
-    assert device.cells_collection['test2'].objects[Marker] == []
-    assert device.cells_collection['test2'].objects[TrenchColumn] == []
+    assert device.layers['test2'].objects[Waveguide] == []
+    assert device.layers['test2'].objects[NasuWaveguide] == []
+    assert device.layers['test2'].objects[Marker] == []
+    assert device.layers['test2'].objects[TrenchColumn] == []
 
 
 @pytest.mark.parametrize(
@@ -551,7 +551,7 @@ def test_device_pgm_verbose(device, list_wg, list_mk) -> None:
 
 
 def test_device_pgm_custom_folder(device, list_wg, list_mk) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     cell.add([list_wg, list_mk])
     device.add(cell)
     device.pgm()
@@ -562,7 +562,7 @@ def test_device_pgm_custom_folder(device, list_wg, list_mk) -> None:
 
 
 def test_device_pgm_custom_folder_and_base(device, list_wg, list_mk) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     cell.add([list_wg, list_mk])
     device.add(cell)
     device.add([list_wg, list_mk])
@@ -665,10 +665,10 @@ def test_device_load_verbose(device, list_wg, list_mk, gc_param) -> None:
     fn = Path().cwd() / 'EXPORT' / 'BASE'
 
     d2 = Device.load_objects(fn, gc_param, verbose=True)
-    assert d2.cells_collection['base'].objects[Waveguide]
-    assert d2.cells_collection['base'].objects[Marker]
-    assert not d2.cells_collection['base'].objects[TrenchColumn]
-    assert not d2.cells_collection['base'].objects[NasuWaveguide]
+    assert d2.layers['base'].objects[Waveguide]
+    assert d2.layers['base'].objects[Marker]
+    assert not d2.layers['base'].objects[TrenchColumn]
+    assert not d2.layers['base'].objects[NasuWaveguide]
 
     delete_folder(fn.parent)
 
@@ -687,16 +687,13 @@ def test_device_load_empty(list_wg, list_mk, list_tcol, gc_param) -> None:
     (fn / 'cell3').mkdir(parents=True, exist_ok=True)
 
     d2 = Device.load_objects(fn, gc_param, verbose=True)
-    assert not d2.cells_collection['base'].objects[Waveguide]
-    assert not d2.cells_collection['base'].objects[Marker]
-    assert not d2.cells_collection['base'].objects[TrenchColumn]
-    assert not d2.cells_collection['base'].objects[NasuWaveguide]
+    assert d2.layers == {}
 
     delete_folder(fn.parent)
 
 
 def test_device_export_non_base_cell(device, list_wg, list_mk) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     cell.add([list_wg, list_mk])
     device.add(cell)
     device.export()
@@ -712,7 +709,7 @@ def test_device_export_non_base_cell(device, list_wg, list_mk) -> None:
 
 
 def test_device_load_non_base_cell(device, gc_param, list_wg, list_mk, list_tcol) -> None:
-    cell = Cell(name='test')
+    cell = Layer(name='test')
     cell.add([list_wg, list_mk, list_tcol])
     device.add(cell)
     device.export()
@@ -721,10 +718,10 @@ def test_device_load_non_base_cell(device, gc_param, list_wg, list_mk, list_tcol
     fn = Path().cwd() / 'EXPORT' / 'TEST'
 
     d2 = Device.load_objects(fn, gc_param, verbose=True)
-    assert d2.cells_collection['test'].objects[Waveguide]
-    assert d2.cells_collection['test'].objects[Marker]
-    assert d2.cells_collection['test'].objects[TrenchColumn]
-    assert not d2.cells_collection['test'].objects[NasuWaveguide]
+    assert d2.layers['test'].objects[Waveguide]
+    assert d2.layers['test'].objects[Marker]
+    assert d2.layers['test'].objects[TrenchColumn]
+    assert not d2.layers['test'].objects[NasuWaveguide]
     # assert d2.writers[Waveguide].objs == list_wg
     # assert d2.writers[TrenchColumn].objs == list_tcol
     # assert d2.writers[Marker].objs == list_mk
@@ -734,3 +731,208 @@ def test_device_load_non_base_cell(device, gc_param, list_wg, list_mk, list_tcol
             (pathlib.Path(root) / file).unlink()
 
     delete_folder(Path().cwd() / 'EXPORT')
+
+
+# Layers
+@pytest.fixture
+def chip(gc_param, list_wg, list_mk, list_tcol, tmp_path) -> Device:
+    dev = Device(**{**gc_param, 'export_dir': str(tmp_path)})
+    dev.add(list_wg, layer='waveguides')
+    dev.add(list_mk, layer='markers')
+    dev.add(list_tcol, layer='trenches')
+    return dev
+
+
+def test_layer_iter(cell, list_wg, list_mk) -> None:
+    assert len(cell) == 0
+    cell.add([list_wg, list_mk])
+    assert len(cell) == len(list_wg) + len(list_mk)
+    assert sorted(map(id, cell)) == sorted(map(id, list_wg + list_mk))
+
+
+def test_layer_add_invalid_adds_nothing(cell, list_wg) -> None:
+    with pytest.raises(TypeError):
+        cell.add([list_wg, 1])
+    assert len(cell) == 0
+
+
+def test_layer_add_subclass(cell) -> None:
+    class CustomWaveguide(Waveguide):
+        pass
+
+    wg = CustomWaveguide()
+    cell.add(wg)
+    assert cell.objects[Waveguide] == [wg]
+
+
+def test_device_toggle_layers(chip) -> None:
+    def active() -> list[str]:
+        return [layer.name for layer in chip.active_layers]
+
+    assert active() == ['waveguides', 'markers', 'trenches']
+    chip.off('markers')
+    assert active() == ['waveguides', 'trenches']
+    chip.toggle('markers', 'trenches')
+    assert active() == ['waveguides', 'markers']
+    chip.only('trenches')
+    assert active() == ['trenches']
+    chip.off()
+    assert active() == []
+    chip.on()
+    assert active() == ['waveguides', 'markers', 'trenches']
+
+
+@pytest.mark.parametrize('method', ['on', 'off', 'only', 'toggle', 'remove'])
+def test_device_unknown_layer(chip, method) -> None:
+    with pytest.raises(KeyError):
+        getattr(chip, method)('unknown')
+    assert len(chip.active_layers) == 3
+
+
+def test_device_getitem(chip, list_wg) -> None:
+    assert chip['WAVEGUIDES'].objects[Waveguide] == list_wg
+    with pytest.raises(KeyError):
+        chip['unknown']
+
+
+def test_device_str(chip, list_mk) -> None:
+    chip.off('markers')
+    assert f'[off] markers: {len(list_mk)} Marker' in str(chip)
+
+
+def test_device_same_layer_different_case(device, list_wg, list_mk) -> None:
+    device.add(list_wg, layer='My Layer')
+    device.add(list_mk, layer='my layer')
+    assert device.keys == ['my-layer']
+
+
+@pytest.mark.parametrize('method', ['plot2d', 'plot3d'])
+def test_plot_hidden_layers(chip, method) -> None:
+    chip.off('markers')
+    getattr(chip, method)(show=False)
+    groups = {}
+    for trace in chip.fig.data:
+        groups.setdefault(trace.legendgroup, []).append(trace)
+    for name in chip.keys:
+        traces = groups[f'layer-{name}']
+        assert all((trace.visible == 'legendonly') == (name == 'markers') for trace in traces)
+        # Each layer can be turned on and off from the legend
+        assert any(trace.showlegend for trace in traces)
+
+
+@pytest.mark.parametrize('method', ['plot2d', 'plot3d'])
+@pytest.mark.parametrize('layer', [None, 'waveguides'])
+def test_plot_shutter_button(device, method, layer) -> None:
+    wg = Waveguide()
+    wg.start([0, 0, 0.035]).linear([5, 0, 0]).end()
+    device.add(wg, layer=layer)
+
+    getattr(device, method)(show=False)
+    closed = tuple(i for i, trace in enumerate(device.fig.data) if trace.name == 'Close Shutter')
+    (button,) = (b for menu in device.fig.layout.updatemenus for b in menu.buttons if b.label == 'Close Shutter')
+    assert closed
+    assert button.args == ({'mode': 'lines'}, closed)
+    assert button.args2 == ({'mode': 'none'}, closed)
+    assert not any(device.fig.data[i].showlegend for i in closed)
+
+    getattr(device, method)(show=False, show_shutter_close=False)
+    labels = [b.label for menu in device.fig.layout.updatemenus for b in menu.buttons]
+    assert 'Close Shutter' not in labels
+
+
+def _screen_directions(camera) -> tuple[float, float]:
+    """Directions of the `x` and `y` axes on the screen: positive if they point to the right and to the top."""
+    eye = np.array([camera.eye.x, camera.eye.y, camera.eye.z])
+    right = np.cross(-eye, [camera.up.x, camera.up.y, camera.up.z])
+    return np.sign(right[0]), np.sign(np.cross(right, -eye)[1])
+
+
+@pytest.mark.parametrize(
+    'view, angle, x_dir, y_dir',
+    [('top', 0, 1, 1), ('top', 180, -1, -1), ('bottom', 0, 1, -1), ('bottom', 180, -1, 1)],
+)
+def test_plot_view(chip, view, angle, x_dir, y_dir) -> None:
+    chip.plot2d(show=False, view=view, angle=angle)
+    assert (chip.fig.layout.xaxis.autorange == 'reversed') == (x_dir == -1)
+    assert (chip.fig.layout.yaxis.autorange == 'reversed') == (y_dir == -1)
+
+    # 3D plot has the same orientation, and the bottom facet is at z=0
+    chip.plot3d(show=False, view=view, angle=angle)
+    camera = chip.fig.layout.scene.camera
+    assert _screen_directions(camera) == (x_dir, y_dir)
+    assert (camera.eye.z > 0) == (view == 'top')
+
+
+@pytest.mark.parametrize('kwargs', [{'view': 'left'}, {'angle': 45}])
+def test_plot_view_raise(chip, kwargs) -> None:
+    with pytest.raises(ValueError):
+        chip.plot2d(show=False, **kwargs)
+    with pytest.raises(ValueError):
+        chip.plot3d(show=False, **kwargs)
+
+
+def test_fabrication_files_active_layers(chip, tmp_path) -> None:
+    chip.only('waveguides')
+    chip.pgm()
+    assert [f.name for f in tmp_path.rglob('*.pgm')] == ['WAVEGUIDES_WG.pgm']
+
+
+def test_export_all_layers(chip, tmp_path) -> None:
+    chip.off('markers')
+    chip.export()
+    assert {f.name for f in (tmp_path / 'EXPORT').iterdir()} == {'WAVEGUIDES', 'MARKERS', 'TRENCHES'}
+
+
+def test_pgm_fabrication_time(chip) -> None:
+    chip.pgm()
+    total = chip.fabrication_time
+    chip.pgm()
+    assert chip.fabrication_time == pytest.approx(total)
+    chip.off('trenches')
+    chip.pgm()
+    assert 0 < chip.fabrication_time < total
+
+
+def test_load(gc_param, tmp_path, monkeypatch) -> None:
+    gc_param = {**gc_param, 'export_dir': str(tmp_path)}
+    wgs = []
+    for i in range(12):
+        wg = Waveguide()
+        wg.start([0, i, 0.035]).linear([5, 0, 0]).end()
+        wgs.append(wg)
+    mk = Marker()
+    mk.cross([1, 1])
+    dev = Device(**gc_param)
+    dev.add(wgs, layer='waveguides')
+    dev.add(mk, layer='markers')
+    dev.export()
+
+    # All the layers, objects are in the same order
+    dev = Device(**gc_param)
+    dev.load(tmp_path / 'EXPORT')
+    assert sorted(dev.keys) == ['markers', 'waveguides']
+    assert [wg.path[1][0] for wg in dev['waveguides']] == list(range(12))
+
+    # Single file, in a given layer
+    dev.load(tmp_path / 'EXPORT' / 'WAVEGUIDES' / 'WG_03.pickle', layer='reference')
+    assert [wg.path[1][0] for wg in dev['reference']] == [2]
+
+    # Single layer, from the folder itself
+    monkeypatch.chdir(tmp_path / 'EXPORT' / 'MARKERS')
+    dev = Device(**gc_param)
+    dev.load('.')
+    assert dev.keys == ['markers']
+
+    with pytest.raises(FileNotFoundError):
+        dev.load('not-a-folder')
+
+
+def test_old_interface(device, list_wg, list_mk) -> None:
+    cell = Cell(name='cell1')
+    cell.add(list_wg)
+    device.add_cell(cell)
+    device.add_to_cell(key='cell2', obj=list_mk)
+    assert device.cells_collection is device.layers
+    assert device.keys == ['cell1', 'cell2']
+    device.remove_cell(cell)
+    assert device.keys == ['cell2']

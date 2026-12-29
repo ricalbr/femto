@@ -13,6 +13,7 @@ from femto.marker import Marker
 from femto.patch import PatchLayer
 from femto.trench import TrenchColumn
 from femto.waveguide import Waveguide
+from femto.writer import GDSWriter
 from femto.writer import PatchWriter
 from shapely.geometry import box
 from shapely.geometry import LineString
@@ -373,17 +374,18 @@ def test_writer_pgm(gc_param, pl, tmp_path) -> None:
 
 
 def test_writer_gds_empty(gc_param, tmp_path) -> None:
-    assert PatchWriter(gc_param).gds() is None
+    assert GDSWriter(gc_param).gds() is None
     assert not list(tmp_path.iterdir())
 
 
 def test_gds_content(gc_param, pl) -> None:
-    fn = PatchWriter(gc_param, objects=pl).gds(trenches=[column()])
+    fn = GDSWriter(gc_param, objects=[pl, column()]).gds()
     assert fn.name == 'testCell.gds'
     lib = gdstk.read_gds(fn)
     assert lib.unit == pytest.approx(1e-6)
     assert lib.precision == pytest.approx(1e-9)
     (cell,) = lib.top_level()
+    cell.flatten()
 
     def area(layer: int) -> float:
         return sum(p.area() for p in cell.polygons if p.layer == layer) * 1e-6
@@ -399,26 +401,27 @@ def test_gds_holes(gc_param) -> None:
     layer = PatchLayer(samplesize=SAMPLE)
     ring = box(1, 1, 3, 3).difference(box(1.5, 1.5, 2.5, 2.5))
     layer.add_patch(ring)
-    fn = PatchWriter(gc_param, objects=layer).gds('ring')
-    cell = gdstk.read_gds(fn).top_level()[0]
+    fn = GDSWriter(gc_param, objects=layer).gds('ring')
+    cell = gdstk.read_gds(fn).top_level()[0].flatten()
     polygons = [p for p in cell.polygons if p.layer == 2]
     assert sum(p.area() for p in polygons) == pytest.approx(ring.area * 1e6)
     assert not any(p.contain((2000, 2000)) for p in polygons)
 
 
-def test_gds_mirror(gc_param) -> None:
-    layer = PatchLayer(samplesize=SAMPLE, mirror=True)
+def test_gds_bottom_view(gc_param) -> None:
+    layer = PatchLayer(samplesize=SAMPLE)
     layer.add_patch(box(1, 1, 2, 2))
-    fn = PatchWriter(gc_param, objects=layer).gds()
-    (patch,) = (p for p in gdstk.read_gds(fn).top_level()[0].polygons if p.layer == 2)
-    assert np.allclose(patch.bounding_box(), ((18000, 1000), (19000, 2000)))
+    fn = GDSWriter(gc_param, objects=layer).gds(view='bottom')
+    (patch,) = (p for p in gdstk.read_gds(fn).top_level()[0].flatten().polygons if p.layer == 2)
+    height = SAMPLE[1] * 1e3
+    assert np.allclose(patch.bounding_box(), ((1000, height - 2000), (2000, height - 1000)))
 
 
 def test_gds_overlap_raise(gc_param, pl) -> None:
     other = PatchLayer(samplesize=SAMPLE)
     other.add_patch(pl.contacts[0])
     with pytest.raises(ValueError, match='overlap'):
-        PatchWriter(gc_param, objects=[pl, other]).gds()
+        GDSWriter(gc_param, objects=[pl, other]).gds()
 
 
 # Device
@@ -429,11 +432,13 @@ def test_device_gds(gc_param, pl, tmp_path) -> None:
     wg.start([-2, 7.5, 0.035]).linear([24, 0, 0]).end()
 
     dev = Device(**gc_param)
-    dev.add_to_cell('layer1', [column(), wg])
-    dev.add_to_cell('layer2', [pl, mk])
+    dev.add([column(), wg], layer='layer1')
+    dev.add([pl, mk], layer='layer2')
     dev.gds('masks')
 
-    cell = gdstk.read_gds(tmp_path / 'masks.gds').top_level()[0]
+    (cell,) = gdstk.read_gds(tmp_path / 'masks.gds').top_level()
+    assert [ref.cell.name for ref in cell.references] == ['layer1', 'layer2']
+    cell.flatten()
     layers = [p.layer for p in cell.polygons]
     assert layers.count(1) == len(pl.heaters + pl.marks) + 4
     assert layers.count(2) == len(pl.contacts + pl.grounds + pl.marks) + 4
@@ -446,10 +451,41 @@ def test_device_gds(gc_param, pl, tmp_path) -> None:
     assert guide.bounding_box()[1][0] == pytest.approx(SAMPLE[0] * 1e3)
 
 
+def test_device_gds_active_layers(gc_param, pl, tmp_path) -> None:
+    dev = Device(**gc_param)
+    dev.add(column(), layer='trenches')
+    dev.add(pl, layer='heaters')
+    dev.off('trenches')
+    dev.gds()
+    (cell,) = gdstk.read_gds(tmp_path / 'testCell.gds').top_level()
+    assert {p.layer for p in cell.flatten().polygons} == {1, 2, 99}
+
+
+def test_gds_custom_layers(gc_param) -> None:
+    fn = GDSWriter(gc_param, objects=column(), layers={'trench': (42, 1)}).gds()
+    cell = gdstk.read_gds(fn).top_level()[0].flatten()
+    assert {(p.layer, p.datatype) for p in cell.polygons} == {(42, 1), (99, 0)}
+    assert GDSWriter.layers['trench'] == (10, 0)
+
+
+def test_gds_cell_names(gc_param) -> None:
+    wr = GDSWriter(gc_param)
+    wr.add(column(), cell='testCell')
+    wr.add(column(), cell='my-layer')
+    wr.add(column(), cell='my layer')
+    names = [cell.name for cell in gdstk.read_gds(wr.gds()).cells]
+    assert len(set(names)) == 4
+
+
+def test_gds_wrong_object(gc_param) -> None:
+    with pytest.raises(TypeError):
+        GDSWriter(gc_param, objects=[1])
+
+
 def test_device_export_load(gc_param, pl, tmp_path) -> None:
     dev = Device(**gc_param)
     dev.add(pl)
     dev.export()
     dev2 = Device.load_objects(Path(tmp_path) / 'EXPORT' / 'BASE', gc_param, level=1)
-    objs = [o for c in dev2.cells_collection.values() for o in c.objects[PatchLayer]]
+    objs = [o for c in dev2.layers.values() for o in c.objects[PatchLayer]]
     assert objs == [pl]
